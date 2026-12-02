@@ -143,8 +143,8 @@ skill and shift, and the same data set holds the customer's contracts, equipment
   audit trail), or the database, cannot write into one as the customer. A secret of any other shape finds nothing.
 - **Closed tickets.** Mail on a closed ticket opens a new one that says which ticket it follows up.
 - **Customer matching.** The sender is matched to a customer by exact address (the customer's or a contact's), as
-  ERP's portal matches one: never a disabled customer, nor one a web shop made at a guest checkout (anyone may type
-  anyone's address there). Unknown senders are handled as Support Settings say: open a ticket, hold for review, or ignore.
+  ERP's own operation matches one (the ERP connector is needed for it): never a disabled customer, nor one a web shop
+  made at a guest checkout (anyone may type anyone's address there). Unknown senders are handled as Support Settings say: open a ticket, hold for review, or ignore.
 - **Loop and noise protection.** Automatic replies, bounces, mailing-list mail, mail from a support address itself
   or from an address Helpdesk's replies go out from (a support address's Mail account, Mail's default outgoing
   account) and mail over a sender's hourly limit (20 by default) are logged and never turned into tickets or answered.
@@ -179,8 +179,14 @@ skill and shift, and the same data set holds the customer's contracts, equipment
   four stages: Open, Replied, On Hold, Resolved. Choosing one moves the ticket to its stage; a change of stage it no
   longer fits takes it off; closing keeps a Resolved-stage status. Queues, targets, reports and the portal read the
   stage, and customers see only the stage.
-- **Channel.** Email is set on a ticket made from mail and Portal on one a customer raises. Phone, Chat and Web Form are
-  labels an agent picks when logging a ticket by hand; no phone, chat or web-form channel brings a ticket in.
+- **Channel.** Email is set on a ticket made from mail, Portal on one a customer raises and Phone on one made from a
+  voicemail (see Voicemail). Chat and Web Form are labels an agent picks when logging a ticket by hand; no chat or
+  web-form channel brings a ticket in.
+- **Voicemail.** With Telecom and the Helpdesk and Telecom connector installed, a Support Manager names the support
+  number in Administration, Voicemail, and gives that number a script in Telecom that greets and records. A recording
+  left on a call to it opens one ticket: channel Phone, the caller's number on it (found and erased with the person),
+  the recording as a file of the ticket. Once however often Telecom's event comes; a call the simulator played makes a
+  ticket only where Telecom says nothing can reach a person (a sandbox), never on a production workspace.
 - **Conversation.** An append-only feed of messages, each from an agent or the customer, public or internal.
   Sent messages cannot be edited or removed.
 - **Public reply or internal note.** The box says which it is, in words and on the button: Send reply by email, Add
@@ -441,6 +447,7 @@ Upkeep (on a schedule): target checks and escalation, auto-close, reassignment, 
 | With | How | Needs |
 |---|---|---|
 | **Mail** | Inbound mail by registered support addresses, outbound replies with threading | Mail app 0.20 or later, a mailbox account |
+| **Telecom** (`helpdesk_telecom`) | A caller's voicemail on the support number becomes a ticket with its recording | Telecom 0.9 or later, the connector, a Voicemail number in Administration |
 | **ERP** (`helpdesk_erp`) | A ticket's sales invoice and a maintenance contract's sales order; customers, items, serial numbers and stock movements for warranty | ERP installed |
 | **Field Service** | A service request takes a ticket's customer, contact, priority and equipment by number | Field Service installed |
 | **Platform calendars and service targets** | Working hours, time zones, holidays, targets and breach events | Platform |
@@ -459,7 +466,7 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 | Customer portal | 🟡¹ | ✅ | ✅ | 🟡 | ✅ | ✅ |
 | Live chat widget | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | WhatsApp and SMS | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Phone and voicemail | ❌ | ✅ | ✅ | 🟡 | ✅ | 🟡 |
+| Phone and voicemail | 🟡⁹ | ✅ | ✅ | 🟡 | ✅ | 🟡 |
 | Social channels | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Merge duplicate tickets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Parent, child and linked tickets | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -499,6 +506,7 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 ⁶ A brand sets name, signature and wrapper per support address; there is no separate portal or help centre per brand.
 ⁷ Zammad is free to self-host; its hosted service is priced per agent.
 ⁸ The portal and agents are offered each article in their language; the public help centre is one list for every language (each translation at its own address) until the public side knows a visitor's language.
+⁹ A voicemail left on the support number becomes a ticket with its recording, through Telecom. There is no click to call, no call log on the ticket and no live call.
 
 ### 🏆 Where Helpdesk stands out
 
@@ -561,7 +569,7 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 ### 🔭 Later
 
 **Channels**
-- [ ] Phone: click to call, call log and voicemail on the ticket.
+- [ ] Phone: click to call and the call log on the ticket (voicemail is built).
 - [ ] Social messages (Facebook, Instagram, X) into tickets.
 - [ ] Merge by replying to a mail.
 

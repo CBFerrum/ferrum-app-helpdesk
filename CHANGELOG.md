@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+Needs ERP 0.34 or later where the ERP connector is on (it offers `selling.company.customers_of`) and Telecom 0.9 or later where the Telecom connector is. A workspace upgrades without doing anything; nothing is lost.
+
+- **Voicemail becomes a ticket (connector `helpdesk_telecom` 0.1.0, app `helpdesk-telecom`).** With Telecom installed and a Voicemail number named in Support Settings (Administration, Voicemail), a recording left on a call to that number opens one ticket: channel Phone, the caller's number on it (a personal-data field, found and erased with the person), and a copy of the recording as a file of the ticket. The ticket is made once, however often Telecom's event is delivered. A call the simulator played makes a ticket only where Telecom says nothing it does can reach a person (its simulator open, or a sandbox copy), never on a production workspace. A call to any other number, an outgoing call, and a workspace without the connector make nothing. The recording is read from Telecom through its own operation (`telecom.telecom_call.read`), not through its code.
+- **A sender's customer is found through ERP's operation.** Mail and the portal match an address to a customer by `selling.company.customers_of` (declared under `uses` in the ERP connector `helpdesk_erp` 0.2.0, called with `Kernel::call_tx`) instead of ERP's Rust code, so Helpdesk no longer compiles against ERP. Where the ERP connector is not installed a ticket has no customer from its address (the customer can still be set by hand); the disabled and web-shop-guest rules are ERP's own and unchanged.
+
 ## 0.22.2
 
 Needs the same platform as 0.22.1 (with Ferrum's `reports::readable_choice` and `readable_columns`). No package or database change.
