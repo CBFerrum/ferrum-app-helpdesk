@@ -3,6 +3,7 @@
 //! Hooks are registered per entity, so a tenant without the `support` package never runs them.
 
 mod erp;
+mod forms;
 mod help;
 mod hours;
 pub mod inbound;
@@ -54,6 +55,8 @@ pub fn register(hooks: &mut HookRegistry) {
     mail::add_handler();
     // A voicemail Telecom reports becomes a ticket where the connector `helpdesk_telecom` is installed (voicemail.rs).
     hooks.add_event_sink(Arc::new(voicemail::VoicemailSink));
+    // A solved ticket's customer is asked for a score by a Forms survey, and the answer is kept on the ticket (forms.rs).
+    hooks.add_event_sink(Arc::new(forms::ScoreSink));
     hooks.add_site("helpdesk", Arc::new(site::HelpdeskSite));
 }
 
@@ -125,6 +128,10 @@ pub const CONNECTOR_MANIFEST: &str = include_str!("../connectors/erp/app.yaml");
 /// voicemail on a support number becomes a ticket with its recording. It ships with Helpdesk.
 pub const TELECOM_CONNECTOR_MANIFEST: &str = include_str!("../connectors/telecom/app.yaml");
 
+/// The manifest of the connector app with Forms (`connectors/forms/app.yaml`, package `helpdesk_forms`): a solved ticket's
+/// customer is asked for an NPS or CES score. It ships with Helpdesk.
+pub const FORMS_CONNECTOR_MANIFEST: &str = include_str!("../connectors/forms/app.yaml");
+
 /// This app's metadata packages, embedded at build time.
 pub fn packages() -> std::result::Result<Vec<ferrum_meta::Package>, ferrum_meta::MetaError> {
     ferrum_meta::catalog::load_embedded(EMBEDDED)
@@ -144,6 +151,9 @@ mod tests {
         ferrum_apps::AppManifest::parse(CONNECTOR_MANIFEST).expect("connectors/erp/app.yaml");
         let m = ferrum_apps::AppManifest::parse(TELECOM_CONNECTOR_MANIFEST).expect("connectors/telecom/app.yaml");
         assert_eq!(m.id, "helpdesk-telecom");
+        let f = ferrum_apps::AppManifest::parse(FORMS_CONNECTOR_MANIFEST).expect("connectors/forms/app.yaml");
+        assert_eq!(f.id, "helpdesk-forms");
+        assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_forms"), "its package ships in the crate");
         assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_telecom"), "its package ships in the crate");
     }
 }

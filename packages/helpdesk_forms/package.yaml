@@ -1,0 +1,21 @@
+package: helpdesk_forms
+version: 0.1.0
+label: Helpdesk and Forms
+description: A solved ticket's customer is asked for a Net Promoter or Customer Effort score by a Forms survey, and the score is kept on the ticket.
+depends: [helpdesk, forms]
+field_prefix: hdf_
+
+# What this app asks of Forms (src/forms.rs): a survey invitation for a solved ticket, once per resolution.
+uses:
+  - {capability: forms.form.send_survey, version: "^0.2"}
+
+overlays:
+  - entity: SupportSettings
+    ops:
+      - {op: add_field, field: {name: hdf_survey_form, type: link, to: Form, label: Survey Form,
+          description: "The published survey (Forms, with a metric of NPS or CES) a customer is asked to answer when their ticket is solved. Empty: no survey is sent. Helpdesk's own 1 to 5 rating is separate"}}
+  - entity: Ticket
+    ops:
+      - {op: add_field, field: {name: hdf_nps, type: int, label: NPS, read_only: true, no_copy: true, min: 0, max: 10, description: "The customer's likelihood to recommend, 0 to 10, from the survey they answered"}}
+      - {op: add_field, field: {name: hdf_ces, type: int, label: CES, read_only: true, no_copy: true, min: 1, max: 7, description: "How easy it was, 1 to 7, from the survey they answered"}}
+      - {op: add_field, field: {name: hdf_survey_revision, type: int, hidden: true, read_only: true, no_copy: true, description: "The revision of the answer the score is from"}}

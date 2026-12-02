@@ -1,0 +1,16 @@
+# Helpdesk's connector with Forms: a solved ticket's customer is asked for an NPS or CES score. Offered where both apps are
+# installed; ships with Helpdesk.
+id: helpdesk-forms
+name: Helpdesk and Forms
+version: 0.1.0
+publisher: cbferrum
+summary: Ask a solved ticket's customer for an NPS or CES score and keep it on the ticket
+categories: [support]
+license: AGPL-3.0-only
+homepage: https://github.com/CBFerrum/ferrum-app-helpdesk
+support: https://github.com/CBFerrum/ferrum-app-helpdesk/issues
+runtime: native
+platform: ">=0.4.0, <0.5"
+requires: {helpdesk: ">=0.24", forms: ">=0.9"}
+packages: [helpdesk_forms]
+uninstall: ask
