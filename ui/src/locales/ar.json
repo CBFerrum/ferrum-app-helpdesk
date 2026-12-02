@@ -291,5 +291,11 @@
   "another ticket": "تذكرة أخرى",
   "{n} is another customer's: only tickets of one customer are merged": "{n} تخص عميلًا آخر: لا تُدمج إلا تذاكر عميل واحد",
   "{n} is closed, and a closed ticket is final": "{n} مغلقة، والتذكرة المغلقة نهائية",
-  "{n} is the ticket that stays: a ticket is not merged into itself": "{n} هي التذكرة التي تبقى: لا تُدمج تذكرة في نفسها"
+  "{n} is the ticket that stays: a ticket is not merged into itself": "{n} هي التذكرة التي تبقى: لا تُدمج تذكرة في نفسها",
+  "Voicemail": "البريد الصوتي",
+  "Voicemail needs Telecom": "البريد الصوتي يحتاج إلى Telecom",
+  "Install Telecom and the Helpdesk and Telecom connector to turn a caller's voicemail into a ticket with its recording.": "ثبّت Telecom وموصل Helpdesk وTelecom لتحويل رسالة المتصل الصوتية إلى تذكرة مع تسجيلها.",
+  "Voicemail number": "رقم البريد الصوتي",
+  "A recording left on a call to this number opens a ticket with the recording on it. Give the number a script that greets and records, in Telecom. Empty: no ticket is made from a call.": "التسجيل المتروك في مكالمة إلى هذا الرقم يفتح تذكرة عليها التسجيل. أعطِ الرقم في Telecom نصًا يرحّب ويسجّل. فارغ: لا تُنشأ تذكرة من أي مكالمة.",
+  "Calls to your support number, answered by a script, become tickets.": "المكالمات إلى رقم الدعم لديك، التي يجيب عنها نص، تصبح تذاكر."
 }

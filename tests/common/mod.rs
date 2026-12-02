@@ -53,9 +53,19 @@ pub struct Env {
 
 /// A kernel on `db` as the server boots one: the apps registered each as itself, so that each takes its own vault handle.
 pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc<Kernel> {
+    kernel_with(db, mail, false, extra).await
+}
+
+/// [`kernel`], with Telecom (its simulator open) and Helpdesk's connector with it when `telecom`: the connector is left out
+/// of a catalog without Telecom, as the server leaves a package out whose app it lacks.
+pub async fn kernel_with(db: Db, mail: bool, telecom: bool, extra: Vec<ferrum_meta::Package>) -> Arc<Kernel> {
+    let connector = |n: &str| telecom || n != "helpdesk_telecom";
     let mut packages = ferrum_domain::packages().expect("platform packages");
     packages.extend(ferrum_app_erp::packages().expect("ERP's packages"));
-    packages.extend(ferrum_app_helpdesk::packages().expect("app packages"));
+    packages.extend(ferrum_app_helpdesk::packages().expect("app packages").into_iter().filter(|p| connector(p.name())));
+    if telecom {
+        packages.extend(ferrum_app_telecom::packages().expect("Telecom's packages"));
+    }
     packages.extend(extra);
     if mail {
         packages.extend(ferrum_app_comms::packages().expect("Mail's packages"));
@@ -68,6 +78,11 @@ pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc
         ferrum_domain::reports::add_source(source);
     }
     hooks.app("helpdesk", &[], ferrum_app_helpdesk::register);
+    hooks.own("helpdesk", &ferrum_app_helpdesk::packages().unwrap().iter().map(|p| p.name().to_string()).filter(|n| connector(n)).collect::<Vec<_>>());
+    if telecom {
+        hooks.app("telecom", &[], ferrum_app_telecom::register);
+        hooks.own("telecom", &ferrum_app_telecom::packages().unwrap().iter().map(|p| p.name().to_string()).collect::<Vec<_>>());
+    }
     for source in ferrum_app_helpdesk::reports() {
         ferrum_domain::reports::add_source(source);
     }
@@ -81,15 +96,21 @@ pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc
 
 /// A kernel on a reset database and a workspace `slug` with Helpdesk (and, with `mail`, the Mail stand-in).
 pub async fn boot(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>) -> Env {
+    boot_with(slug, mail, extra, &[]).await
+}
+
+/// [`boot`] with more of the app's packages installed in the workspace (a connector, `helpdesk_erp`).
+pub async fn boot_with(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>, install: &[&str]) -> Env {
     let url = std::env::var("FERRUM_HELPDESK_TEST_DATABASE_URL").unwrap_or_else(|_| "postgres://ferrum:ferrum@localhost:5432/ferrum_helpdesk_test".into());
     let db = Db::connect(DbConfig { url: url.clone(), max_connections: 16, ..Default::default() }).await.expect("connect");
     sqlx::raw_sql("drop schema if exists vault cascade; drop schema if exists public cascade; create schema public;").execute(&db.pool).await.expect("reset");
     // The vault, opened as a server opens it (its credential slot, from the address's password), once migrated.
     ferrum_kernel::vault::open(&db, opener(&url), false).await.expect("the vault");
-    let k = kernel(db, mail, extra).await;
+    let k = kernel_with(db, mail, install.contains(&"helpdesk_telecom"), extra).await;
     ferrum_domain::maintenance(&k).await.expect("partitions");
     k.set_file_store(Arc::new(MemFiles::default()));
     let mut packages = vec!["helpdesk".to_string()];
+    packages.extend(install.iter().map(|p| p.to_string()));
     if mail {
         packages.push("comms".into());
     }
@@ -101,7 +122,8 @@ pub async fn boot(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>) -> E
             admin_password: PASSWORD.into(),
             admin_name: None,
             packages,
-            settings: None,
+            // Telecom completes the numbers it is given with the workspace's calling code.
+            settings: install.contains(&"helpdesk_telecom").then(|| json!({"timezone": "UTC", "messages": {"calling_code": "+44", "trunk_prefix": "0"}})),
         })
         .await
         .expect("tenant");

@@ -253,7 +253,7 @@ async fn raise(k: &Kernel, user: &Ctx, body: &Map<String, Value>) -> Result<Valu
         set(&mut t, "contact_email", email.clone());
         set(&mut t, "contact_name", if user.full_name.is_empty() { email.clone() } else { user.full_name.clone() });
         // The customer the address belongs to, as ERP's portal finds it: the oldest by its own email, else by a contact's.
-        if let Some(c) = ferrum_app_erp::portal::customers_of(k, &sctx, &mut tx, &email).await?.first() {
+        if let Some(c) = crate::erp::customers_of(k, &sctx, &mut tx, &email).await?.first() {
             set(&mut t, "customer", c.to_string());
         }
         let saved = k.insert_tx(&sctx, &mut tx, "Ticket", t).await?;

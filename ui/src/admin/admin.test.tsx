@@ -41,7 +41,7 @@ afterEach(() => {
 describe("administration", () => {
   it("lists its sections and says how much mail waits for review", () => {
     const html = draw("/admin");
-    for (const s of ["Support addresses", "Brands", "Service agreements", "Inbound mail", "Agent profiles", "Tags and tag rules", "Assignment rules", "Macros", "Satisfaction survey"]) expect(html).toContain(s);
+    for (const s of ["Support addresses", "Brands", "Service agreements", "Inbound mail", "Agent profiles", "Tags and tag rules", "Assignment rules", "Macros", "Satisfaction survey", "Voicemail"]) expect(html).toContain(s);
     expect(html).toContain(">2<");
     expect(html).toContain('aria-current="page"');
   });
@@ -268,5 +268,23 @@ describe("the satisfaction survey", () => {
     expect(html).toContain("How did we do? TKT-2026-000123");
     expect(html).toContain("sandbox");
     expect(html).toContain("Hello Ada");
+  });
+});
+
+describe("voicemail", () => {
+  const withField = (qc: QueryClient) => qc.setQueryData(["meta", "SupportSettings"], { name: "SupportSettings", permissions: ALL, fields: [{ name: "sup_voicemail_sender" }] });
+  it("says what to install while the connector's field is not there", () => {
+    const html = draw("/admin/voicemail", (qc) => qc.setQueryData(["meta", "SupportSettings"], { name: "SupportSettings", permissions: ALL, fields: [] }));
+    expect(html).toContain("Voicemail needs Telecom");
+    expect(html).not.toContain("Voicemail number");
+  });
+
+  it("offers the number whose voicemail makes tickets once the connector is on", () => {
+    const html = draw("/admin/voicemail", (qc) => {
+      withField(qc);
+      qc.setQueryData(["helpdesk", "settings"], { id: "s1", version: 1, sup_voicemail_sender: null });
+    });
+    expect(html).toContain("Voicemail number");
+    expect(html).toContain("opens a ticket with the recording on it");
   });
 });

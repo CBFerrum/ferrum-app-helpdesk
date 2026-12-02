@@ -16,6 +16,7 @@ import { Routing } from "./Routing";
 import { StatusesAdmin } from "./StatusesAdmin";
 import { Survey } from "./Survey";
 import { TagsAdmin } from "./TagsAdmin";
+import { Voicemail } from "./Voicemail";
 import { StatePanel } from "@ferrum/kit";
 
 const SECTIONS = [
@@ -29,6 +30,7 @@ const SECTIONS = [
   { id: "routing", get label() { return t("Assignment rules"); }, Page: Routing },
   { id: "macros", get label() { return t("Macros"); }, Page: MacrosAdmin },
   { id: "survey", get label() { return t("Satisfaction survey"); }, Page: Survey },
+  { id: "voicemail", get label() { return t("Voicemail"); }, Page: Voicemail },
 ] as const;
 
 export function AdminRoute() {

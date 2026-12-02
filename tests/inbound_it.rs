@@ -101,7 +101,10 @@ fn customers_write_to_support() {
 }
 
 async fn scenario() {
-    let e = boot("inbound", true, vec![]).await;
+    let e = boot_with("inbound", true, vec![], &["helpdesk_erp"]).await;
+    // ERP's operation finds a sender's customer, on the workspace's company.
+    let inr = e.list("Currency", json!({"code": "INR"})).await;
+    e.insert("Company", json!({"company_name": "Acme Support Pvt Ltd", "abbr": "AS", "default_currency": inr[0]["id"]})).await;
 
     // A workspace with no support address yet: Mail stores the mail and nobody is handed it.
     let first = deliver(&e, mail("ada@cust.test", "help@acme.test", "Hello", "Anyone?", "first@cust.test")).await;

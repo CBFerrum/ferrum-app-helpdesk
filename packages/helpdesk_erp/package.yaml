@@ -1,9 +1,13 @@
 package: helpdesk_erp
-version: 0.1.0
+version: 0.2.0
 label: Helpdesk and ERP
 description: A ticket's sales invoice and a maintenance contract's sales order.
 depends: [helpdesk, selling]
 field_prefix: sup_
+
+# The one operation of ERP this app asks (src/erp.rs): the customers an address belongs to, for a ticket's customer.
+uses:
+  - {capability: selling.company.customers_of, version: "^0.2"}
 
 overlays:
   - entity: Ticket

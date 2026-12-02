@@ -27,8 +27,8 @@
 //! Everything runs in the caller's transaction as the system, under a lock on the sender, so the same mail
 //! arriving twice at once is taken once and the hourly limit counts exactly.
 
+use crate::erp::customers_of;
 use async_trait::async_trait;
-use ferrum_app_erp::portal::customers_of;
 use ferrum_domain::util::{b, id, rows, s, sys};
 use ferrum_kernel::{Ctx, Doc, DocHook, Error, HookCtx, Kernel, Result, Tx};
 use serde::{Deserialize, Serialize};
