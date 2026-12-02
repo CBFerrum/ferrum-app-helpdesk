@@ -21,7 +21,6 @@ use ferrum_kernel::{Ctx, Doc, Error, EventSink, Kernel, Result, Tx};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-const CONNECTOR: &str = "helpdesk_telecom";
 const READ_CALL: &str = "telecom.telecom_call.read";
 
 pub struct VoicemailSink;
@@ -37,9 +36,6 @@ impl EventSink for VoicemailSink {
             return Ok(());
         }
         let schema = k.registry.schema(ev.tenant_id).await?;
-        if !schema.packages.iter().any(|p| p == CONNECTOR) {
-            return Ok(());
-        }
         let flag = |name: &str| ev.payload[name].as_bool().unwrap_or(false);
         if flag("simulated") && !flag("sandbox") {
             return Ok(());

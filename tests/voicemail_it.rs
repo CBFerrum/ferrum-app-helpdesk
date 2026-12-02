@@ -117,6 +117,18 @@ async fn scenario() {
     drain(&e.k).await;
     assert_eq!(tickets(&e).await.len(), 1, "a_simulated_voicemail_in_production_makes_no_ticket");
 
+    // ── a recording on a call the desk placed itself is no voicemail ──
+    let place = json!({"values": {"sender": sender.to_string(), "to_address": "+447700900214", "steps": [{"name": "message", "record": {"max_seconds": 60, "transcribe": false}}]}});
+    e.k.invoke(&manager, Invocation::new("telecom.telecom_call.create", place).key(format!("call-{}", Uuid::now_v7()))).await.expect("placed");
+    run_jobs(&e.k).await;
+    e.k.run_action(&manager, "TelecomAccount", uid(&account), "advance_clock", json!({"seconds": 120})).await.expect("advance");
+    run_jobs(&e.k).await;
+    let said: i64 =
+        e.sql("select count(*) from outbox where tenant_id = $1 and topic = 'telecom.recording_ready' and processed_at is null", &[]).await.unwrap();
+    assert_eq!(said, 1, "Telecom reported the desk's own recording");
+    drain(&e.k).await;
+    assert_eq!(tickets(&e).await.len(), 1, "an outgoing call's recording makes no ticket");
+
     // ── another number's voicemail, or the number taken away: none ──
     let other = e.get("TelecomAccount", uid(&account)).await["default_text_sender"].as_str().map(str::to_string).expect("the simulated text sender");
     e.settings(json!({"sup_voicemail_sender": other})).await;
