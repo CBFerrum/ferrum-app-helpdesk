@@ -130,7 +130,19 @@ async fn scenario() {
     assert_eq!(tickets(&e).await.len(), 1, "an outgoing call's recording makes no ticket");
 
     // ── another number's voicemail, or the number taken away: none ──
-    let other = e.get("TelecomAccount", uid(&account)).await["default_text_sender"].as_str().map(str::to_string).expect("the simulated text sender");
+    let (offer, acc) = (json!({"country": "GB", "kind": "Long Code", "contains": ""}), uid(&account));
+    e.k.run_action(&manager, "TelecomAccount", acc, "refresh_numbers", offer.clone()).await.expect("refresh");
+    run_jobs(&e.k).await;
+    let address = e.k.run_action(&manager, "TelecomAccount", acc, "search_numbers", offer).await.expect("search")["offers"][0]["address"].clone();
+    let bought = json!({"values": {"address": address, "kind": "Long Code", "country": "GB"}});
+    let other =
+        e.k.invoke(&manager, Invocation::new("telecom.telecom_sender.create", bought).key(format!("n-{}", Uuid::now_v7())))
+            .await
+            .expect("another number")
+            .result["id"]
+            .clone();
+    e.k.run_action(&manager, "TelecomAccount", acc, "advance_clock", json!({"seconds": 2})).await.expect("advance");
+    run_jobs(&e.k).await;
     e.settings(json!({"sup_voicemail_sender": other})).await;
     leave_a_voicemail(&e, &manager, &account).await;
     drain(&e.k).await;
