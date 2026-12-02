@@ -35,6 +35,13 @@ async fn answered(e: &Env, ticket: Uuid, metric: &str, score: &str, revision: i6
     drain(&e.k).await;
 }
 
+/// The customer writes: the conversation as it is, and their message at the end.
+async fn customer_says(e: &Env, ticket: Uuid, body: &str) {
+    let mut conversation: Vec<Value> = e.get("Ticket", ticket).await["conversation"].as_array().cloned().unwrap_or_default();
+    conversation.push(json!({"author_kind": "Customer", "author": "ada@cust.test", "body": body}));
+    e.update("Ticket", ticket, json!({"conversation": conversation})).await;
+}
+
 async fn solve(e: &Env, ticket: Uuid) {
     e.update("Ticket", ticket, json!({"status": "Resolved", "resolution_details": "Done"})).await;
 }
@@ -55,7 +62,7 @@ async fn scenario() {
 
     // ── a survey named: one invitation for the next resolution, once however often the ticket is saved ──
     e.settings(json!({"hdf_survey_form": form.to_string()})).await;
-    e.update("Ticket", ticket, json!({"conversation": [{"author_kind": "Customer", "author": "ada@cust.test", "body": "Still broken"}]})).await;
+    customer_says(&e, ticket, "Still broken").await;
     assert_eq!(e.get("Ticket", ticket).await["status"], json!("Open"), "the customer's words reopened it");
     solve(&e, ticket).await;
     e.update("Ticket", ticket, json!({"resolution_details": "Done again"})).await;
@@ -71,7 +78,7 @@ async fn scenario() {
     tx.commit().await.unwrap();
     assert_eq!(who, ("ada@cust.test".to_string(), "Ticket".to_string(), ticket.to_string()));
     // Reopened and solved again: asked again, for that resolution.
-    e.update("Ticket", ticket, json!({"conversation": [{"author_kind": "Customer", "author": "ada@cust.test", "body": "And again"}]})).await;
+    customer_says(&e, ticket, "And again").await;
     solve(&e, ticket).await;
     assert_eq!(invitations(&e, form).await, 2, "a ticket solved again is asked again");
 
@@ -116,5 +123,4 @@ async fn scenario() {
     let t = uid(&e.k.insert(&admin, "Ticket", obj(json!({"subject": "Plain", "contact_email": "cy@cust.test"}))).await.expect("ticket"));
     e.k.update(&admin, "Ticket", t, obj(json!({"status": "Resolved", "resolution_details": "Done"})), None).await.expect("solved as before");
     assert!(admin.schema.entity("Ticket").unwrap().field("hdf_nps").is_none(), "helpdesk_without_forms_solves_as_before");
-    let _: Value = Value::Null;
 }
