@@ -1360,6 +1360,9 @@ async fn without_the_connector(k: &Arc<Kernel>) {
     let session = k.login("bare", "admin@bare.test", PASSWORD).await.expect("login");
     let t = T { k: k.clone(), ctx: k.load_ctx(tenant, session.user, Some(session.token_version), "it".into()).await.expect("ctx") };
     assert!(!t.ctx.schema.packages.iter().any(|p| p == "helpdesk_erp"));
+    // A company is there (it is the platform's), as in a workspace that runs ERP; ERP and the connector are not.
+    let inr = t.find_one("Currency", json!({"code": "INR"})).await;
+    t.insert("Company", json!({"company_name": "Bare Desk Pvt Ltd", "abbr": "BD", "default_currency": inr["id"]})).await;
     t.insert("Customer", json!({"customer_name": "Pia's Garage", "email": "pia@garage.test"})).await;
     let pia = k.create_user(&t.ctx, "pia@garage.test", "Pia", None, &[], false).await.unwrap();
     k.set_user_kind(&t.ctx, pia, "portal").await.unwrap();
