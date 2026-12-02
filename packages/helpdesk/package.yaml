@@ -7,6 +7,9 @@ description: Helpdesk tickets with business-hours SLAs, teams with automatic ass
 depends: [core, parties, products]
 field_prefix: sup_
 
+# Tables this package's SQL creates, for an agent's calls (AG-4): the mail secrets' hashes move no money.
+plain_tables: [helpdesk_mail_token]
+
 overlays:
   - entity: Item
     ops:

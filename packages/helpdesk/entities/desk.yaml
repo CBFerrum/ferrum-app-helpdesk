@@ -4,6 +4,7 @@
   module: support
   title_field: tag_name
   description: "A label on tickets, with a colour, for queues, reports and rules. Put on a ticket by hand, or by a Tag Rule."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: tag_name, type: data, required: true, unique: true, in_list: true, max_length: 40, description: "Lowercase letters, digits, dashes and underscores"}
     - {name: colour, type: data, label: Colour, max_length: 7, default: "#64748b", in_list: true, description: "#rrggbb"}
@@ -16,6 +17,7 @@
   module: support
   title_field: rule_name
   description: "Puts a tag on every ticket the condition holds for, when the ticket is saved; never takes one off."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: rule_name, type: data, required: true, unique: true, in_list: true}
     - {name: tag, type: link, to: TicketTag, required: true, in_list: true}
@@ -36,6 +38,7 @@
   module: support
   title_field: macro_name
   description: "Several changes to a ticket in one click: set fields, add or remove a tag, send a reply, change the status. Steps run in order and either all apply or none does."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: macro_name, type: data, required: true, unique: true, in_list: true, max_length: 120}
     - {name: scope, type: select, options: [Personal, Team, Everyone], required: true, default: Everyone, in_list: true, in_filter: true}
