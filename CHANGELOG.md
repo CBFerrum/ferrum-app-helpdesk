@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+Needs a platform with S8 (the `studio:` section of a package) and, to see it, Studio installed. Package `helpdesk` 0.13.1. No database change.
+
+- **A service dashboard ships with Helpdesk.** "Helpdesk service" in Studio: open tickets, tickets whose first response missed its target in the last 30 days (a target of none), the average satisfaction rating with a target of 4.5, open tickets by priority, the share of first responses on target in the last 30 days, and tickets created and solved by week for twelve weeks, with a filter by team. Shared with Support Manager and Support Agent; the workspace may change that. Every figure is read with the viewer's own rights on tickets: a person who may not read a field sees no figure made of it, and a person the dashboard is not shared with is not told it exists. Studio draws it; Helpdesk's own pages do not embed it yet (they wait for the kit's dashboard panel).
+
 ## 0.23.0
 
 Needs ERP 0.34 or later where the ERP connector is on (it offers `selling.company.customers_of`) and Telecom 0.9 or later where the Telecom connector is. A workspace upgrades without doing anything; nothing is lost.

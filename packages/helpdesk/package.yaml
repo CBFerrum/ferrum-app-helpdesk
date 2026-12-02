@@ -1,5 +1,5 @@
 package: helpdesk
-version: 0.13.0
+version: 0.13.1
 label: Support
 description: Helpdesk tickets with business-hours SLAs, teams with automatic assignment, a knowledge base, warranty claims and maintenance contracts with planned visits.
 # Customers and items are shared with other apps; the links to ERP's invoices and orders come with
@@ -21,6 +21,97 @@ modules:
             SupportTeam, TicketAssignmentRule, AgentProfile, TicketTag, TagRule, TicketType, TicketStatus, SupportAddress, SupportBrand, InboundLog, SupportSettings, report:support_ticket_summary,
             report:support_sla_compliance, report:support_response_times, report:support_agent_workload, report:support_customer_satisfaction, report:support_backlog,
             report:support_volume, report:support_reopens, report:support_articles, report:support_time_spent]
+
+# The service dashboard (design S8, slice S8-A-HD): shipped as Studio items, which arrive when Studio is installed. Every
+# figure is read with the viewer's own rights on tickets, so a person who may not read a ticket field sees no figure made
+# of it. Shared with the two roles that work tickets; the workspace may change that.
+studio:
+  - entity: NumberCard
+    name: Helpdesk open tickets
+    record:
+      module: support
+      format: int
+      spec: {entity: Ticket, filters: [[status, in, [Open, Replied, On Hold]]], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: NumberCard
+    name: Helpdesk response targets missed
+    record:
+      module: support
+      format: int
+      description: Tickets opened in the last 30 days whose first response came after its target
+      spec: {entity: Ticket, filters: [[response_breached, "=", true]], measures: [{fn: count}],
+             date_range: {field: opened_at, from: today-30d, to: today}}
+      target: "0"
+      direction: Lower is better
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: NumberCard
+    name: Helpdesk satisfaction
+    record:
+      module: support
+      format: decimal
+      precision: 1
+      description: The average rating, 1 to 5, of the tickets customers have rated
+      spec: {entity: Ticket, measures: [{fn: avg, field: satisfaction_rating}]}
+      target: "4.5"
+      direction: Higher is better
+      tolerance_percent: 10
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: DashboardChart
+    name: Helpdesk open tickets by priority
+    record:
+      module: support
+      chart_type: bar
+      source: query
+      spec: {entity: Ticket, filters: [[status, in, [Open, Replied, On Hold]]], group_by: [{field: priority}], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: DashboardChart
+    name: Helpdesk first responses on target
+    record:
+      module: support
+      chart_type: percentage
+      source: query
+      spec: {entity: Ticket, group_by: [{field: response_breached}], measures: [{fn: count}],
+             date_range: {field: opened_at, from: today-30d, to: today}}
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: DashboardChart
+    name: Helpdesk tickets created by week
+    record:
+      module: support
+      chart_type: line
+      source: query
+      spec: {entity: Ticket, measures: [{fn: count}], time_series: {field: opened_at, bucket: week, from: today-12w, to: today, fill_zero: true}}
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: DashboardChart
+    name: Helpdesk tickets solved by week
+    record:
+      module: support
+      chart_type: line
+      source: query
+      spec: {entity: Ticket, measures: [{fn: count}], time_series: {field: resolved_at, bucket: week, from: today-12w, to: today, fill_zero: true}}
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
+  - entity: Dashboard
+    name: Helpdesk service
+    record:
+      module: support
+      refresh_interval: 300
+      filters: [{name: team, label: Team, type: link, to: SupportTeam}]
+      layout:
+        - {i: open, x: 0, y: 0, w: 4, h: 2, type: card, card: Helpdesk open tickets}
+        - {i: missed, x: 4, y: 0, w: 4, h: 2, type: card, card: Helpdesk response targets missed}
+        - {i: csat, x: 8, y: 0, w: 4, h: 2, type: card, card: Helpdesk satisfaction}
+        - {i: priority, x: 0, y: 2, w: 6, h: 4, type: chart, chart: Helpdesk open tickets by priority}
+        - {i: response, x: 6, y: 2, w: 6, h: 4, type: chart, chart: Helpdesk first responses on target}
+        - {i: created, x: 0, y: 6, w: 6, h: 4, type: chart, chart: Helpdesk tickets created by week}
+        - {i: solved, x: 6, y: 6, w: 6, h: 4, type: chart, chart: Helpdesk tickets solved by week}
+      sharing: roles
+      roles: [{role: Support Manager}, {role: Support Agent}]
 
 # What a personal-data request exports and erases for the person who raised tickets (their email):
 # their name and address on the ticket; the conversation stays with the ticket.
