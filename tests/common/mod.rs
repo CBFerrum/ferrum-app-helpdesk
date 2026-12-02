@@ -68,6 +68,7 @@ pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc
         ferrum_domain::reports::add_source(source);
     }
     hooks.app("helpdesk", &[], ferrum_app_helpdesk::register);
+    hooks.own("helpdesk", &ferrum_app_helpdesk::packages().unwrap().iter().map(|p| p.name().to_string()).collect::<Vec<_>>());
     for source in ferrum_app_helpdesk::reports() {
         ferrum_domain::reports::add_source(source);
     }
@@ -81,6 +82,11 @@ pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc
 
 /// A kernel on a reset database and a workspace `slug` with Helpdesk (and, with `mail`, the Mail stand-in).
 pub async fn boot(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>) -> Env {
+    boot_with(slug, mail, extra, &[]).await
+}
+
+/// [`boot`] with more of the app's packages installed in the workspace (a connector, `helpdesk_erp`).
+pub async fn boot_with(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>, install: &[&str]) -> Env {
     let url = std::env::var("FERRUM_HELPDESK_TEST_DATABASE_URL").unwrap_or_else(|_| "postgres://ferrum:ferrum@localhost:5432/ferrum_helpdesk_test".into());
     let db = Db::connect(DbConfig { url: url.clone(), max_connections: 16, ..Default::default() }).await.expect("connect");
     sqlx::raw_sql("drop schema if exists vault cascade; drop schema if exists public cascade; create schema public;").execute(&db.pool).await.expect("reset");
@@ -90,6 +96,7 @@ pub async fn boot(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>) -> E
     ferrum_domain::maintenance(&k).await.expect("partitions");
     k.set_file_store(Arc::new(MemFiles::default()));
     let mut packages = vec!["helpdesk".to_string()];
+    packages.extend(install.iter().map(|p| p.to_string()));
     if mail {
         packages.push("comms".into());
     }

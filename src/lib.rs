@@ -2,6 +2,7 @@
 //!
 //! Hooks are registered per entity, so a tenant without the `support` package never runs them.
 
+mod erp;
 mod help;
 mod hours;
 pub mod inbound;

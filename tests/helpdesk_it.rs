@@ -835,9 +835,11 @@ async fn scenario() {
     );
 
     helpdesk_alone(&k).await;
+    connect_erp(&k).await;
     portal(&k).await;
     replies_and_files(&k).await;
     not_theirs(&k).await;
+    without_the_connector(&k).await;
 }
 
 /// Helpdesk in a workspace without ERP (Ferrum docs/plan/apps-ui.md §13): customers and items are
@@ -865,6 +867,16 @@ async fn helpdesk_alone(k: &Arc<Kernel>) {
     let customer = t.insert("Customer", json!({"customer_name": "Walk-in Co"})).await;
     let ticket = t.insert("Ticket", json!({"subject": "Printer jammed", "customer": customer["id"], "priority": "Medium"})).await;
     assert_eq!(ticket["status"], json!("Open"));
+}
+
+/// The desk's workspace gets ERP's connector and a company, as a workspace that runs ERP has: an address is matched to a
+/// customer through ERP's operation, which this app may ask only where the connector is installed (`without_the_connector`).
+async fn connect_erp(k: &Arc<Kernel>) {
+    let session = k.login("desk", "admin@desk.test", PASSWORD).await.expect("login");
+    k.install_packages(session.tenant, &["helpdesk_erp".into()]).await.expect("the connector");
+    let t = T { k: k.clone(), ctx: k.load_ctx(session.tenant, session.user, Some(session.token_version), "it".into()).await.expect("ctx") };
+    let inr = t.find_one("Currency", json!({"code": "INR"})).await;
+    t.insert("Company", json!({"company_name": "Desk Only Pvt Ltd", "abbr": "DO", "default_currency": inr["id"]})).await;
 }
 
 /// A call to Helpdesk's endpoints as `who` (`/api/app/helpdesk/{path}`).
@@ -1326,4 +1338,31 @@ async fn not_theirs(k: &Arc<Kernel>) {
     for who in ["lea@shop.test", "max@old.test"] {
         assert_eq!(write_in(k, &system.ctx, who, &format!("again@{who}")).await, Outcome::Ignored("Unknown sender"), "{who} is no customer's");
     }
+}
+
+/// Customers are found through ERP's operation, which this app may ask only where its connector `helpdesk_erp` is
+/// installed: a workspace with Helpdesk alone links no customer, though one holds the address (the feature is absent, and
+/// nothing is refused).
+async fn without_the_connector(k: &Arc<Kernel>) {
+    let tenant = k
+        .create_tenant(NewTenant {
+            slug: "bare".into(),
+            name: "Bare Desk".into(),
+            admin_email: "admin@bare.test".into(),
+            admin_password: PASSWORD.into(),
+            admin_name: None,
+            packages: vec!["helpdesk".into()],
+            settings: None,
+        })
+        .await
+        .expect("tenant");
+    let session = k.login("bare", "admin@bare.test", PASSWORD).await.expect("login");
+    let t = T { k: k.clone(), ctx: k.load_ctx(tenant, session.user, Some(session.token_version), "it".into()).await.expect("ctx") };
+    assert!(!t.ctx.schema.packages.iter().any(|p| p == "helpdesk_erp"));
+    t.insert("Customer", json!({"customer_name": "Pia's Garage", "email": "pia@garage.test"})).await;
+    let pia = k.create_user(&t.ctx, "pia@garage.test", "Pia", None, &[], false).await.unwrap();
+    k.set_user_kind(&t.ctx, pia, "portal").await.unwrap();
+    let pia = k.load_ctx(tenant, pia, None, "it".into()).await.unwrap();
+    let raised = call(k, Some(&pia), "POST", "portal/tickets", json!({"subject": "Brakes squeak", "description": "Since Monday."})).await.unwrap();
+    assert_eq!(t.get("Ticket", vid(&raised)).await["customer"], Value::Null, "no connector, no customer");
 }

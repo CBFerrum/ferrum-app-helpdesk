@@ -28,7 +28,7 @@
 //! arriving twice at once is taken once and the hourly limit counts exactly.
 
 use async_trait::async_trait;
-use ferrum_app_erp::portal::customers_of;
+use crate::erp::customers_of;
 use ferrum_domain::util::{b, id, rows, s, sys};
 use ferrum_kernel::{Ctx, Doc, DocHook, Error, HookCtx, Kernel, Result, Tx};
 use serde::{Deserialize, Serialize};

@@ -17,6 +17,11 @@ pub(crate) fn remember(v: Vault) {
     *VAULT.write().unwrap_or_else(|e| e.into_inner()) = Some(v);
 }
 
+/// The handle that proves to the platform which app is calling another's operation (`Kernel::call_tx`).
+pub(crate) fn handle() -> Result<Vault> {
+    VAULT.read().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| Error::Unavailable("Helpdesk was registered without its vault handle".into()))
+}
+
 /// The secret of the mail sent about `ticket`: 32 hexadecimal digits of a key derived for that ticket from Helpdesk's
 /// key in the workspace (the same each time while that key's version stands; another after it is rotated, while mail
 /// sent before keeps finding the ticket by its own). None while the vault is closed (said in the log): the mail goes
