@@ -1,0 +1,16 @@
+# Helpdesk's connector with Telecom: a voicemail on a support number becomes a ticket with its recording. Offered where
+# both apps are installed; ships with Helpdesk.
+id: helpdesk-telecom
+name: Helpdesk and Telecom
+version: 0.1.0
+publisher: cbferrum
+summary: A caller's voicemail becomes a ticket with the recording on it
+categories: [support]
+license: AGPL-3.0-only
+homepage: https://github.com/CBFerrum/ferrum-app-helpdesk
+support: https://github.com/CBFerrum/ferrum-app-helpdesk/issues
+runtime: native
+platform: ">=0.4.0, <0.5"
+requires: {helpdesk: ">=0.23", telecom: ">=0.9"}
+packages: [helpdesk_telecom]
+uninstall: ask

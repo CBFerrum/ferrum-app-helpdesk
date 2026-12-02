@@ -1,0 +1,24 @@
+package: helpdesk_telecom
+version: 0.1.0
+label: Helpdesk and Telecom
+description: A caller's voicemail on a support number becomes a ticket with its recording.
+depends: [helpdesk, telecom]
+field_prefix: sup_
+
+# What this app asks of Telecom (src/voicemail.rs): the call a recording belongs to, read as the system.
+uses:
+  - {capability: telecom.telecom_call.read, version: "^0.9"}
+
+overlays:
+  - entity: SupportSettings
+    ops:
+      - {op: add_field, field: {name: sup_voicemail_sender, type: link, to: TelecomSender, label: Voicemail Number,
+          description: "The support number whose voicemail makes tickets: a recording left on a call to it opens a ticket with the recording on it. Give the number a script that greets and records (Telecom, call scripts) as its inbound script. Empty: no ticket is made from a call"}}
+  - entity: Ticket
+    ops:
+      - {op: add_field, field: {name: sup_contact_phone, type: phone, label: Caller's Number, description: "The number a voicemail came from"}}
+      - {op: add_field, field: {name: sup_voicemail, type: data, hidden: true, read_only: true, no_copy: true, description: "The recording this ticket was made from"}}
+
+# The caller's number is theirs: a personal-data request finds the ticket by it and an erasure blanks it with their name.
+personal_data:
+  - {entity: Ticket, match: sup_contact_phone, phone: sup_contact_phone, erase: [sup_contact_phone, contact_name]}
