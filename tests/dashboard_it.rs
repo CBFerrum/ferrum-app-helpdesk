@@ -141,7 +141,9 @@ async fn scenario() {
     let fay = k.load_ctx(tenant, fay_id, None, "it".into()).await.expect("ctx");
     let figure =
         |seen: &std::collections::BTreeMap<String, Value>, i: &str| seen[i]["value"].as_str().map_or_else(|| seen[i]["value"].to_string(), String::from);
-    let (whole, part) = (board(&k, &manager, id).await, board(&k, &fay, id).await);
+    // (A second manager, as the first one's figures are kept for a few seconds.)
+    let lee = user(&k, &admin, tenant, "lee@svc.test", &["Support Manager", "Studio User"]).await;
+    let (whole, part) = (board(&k, &lee, id).await, board(&k, &fay, id).await);
     assert_eq!(figure(&whole, "open"), "5", "the manager counts every open ticket, the two team tickets too");
     assert_eq!(figure(&part, "open"), "1", "the agent scoped to Front line counts that team's one open ticket only");
     assert_eq!(figure(&part, "missed"), "0", "and none of the missed target is theirs");
