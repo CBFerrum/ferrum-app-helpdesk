@@ -7,3 +7,39 @@ field_prefix: hdm_
 # Mail's operations Helpdesk calls through the platform's gate (src/outgoing.rs, src/mail.rs), at the versions it was built for.
 uses:
   - {capability: comms.communication.create, version: ">=0.13.5, <1"}
+  - {capability: comms.inbound_route.create, version: ">=0.14.0, <1"}
+  - {capability: comms.inbound_route.update, version: ">=0.14.0, <1"}
+  - {capability: comms.inbound_route.delete, version: ">=0.14.0, <1"}
+  - {capability: comms.inbound_route.list, version: ">=0.14.0, <1"}
+
+# Mail's inbound route of each support address runs this action with the message's parts (src/mail.rs).
+overlays:
+  - entity: SupportAddress
+    ops:
+      - op: add_action
+        action:
+          name: take_mail
+          label: Take a Mail
+          permission: write
+          hidden: true
+          params:
+            - {name: from, type: data, label: From, required: true}
+            - {name: text, type: text, label: Text, required: true}
+            - {name: communication, type: data, label: Mail's Message}
+            - {name: message_id, type: data, label: Message-ID}
+            - {name: in_reply_to, type: text, label: In-Reply-To}
+            - {name: references, type: text, label: References}
+            - {name: from_name, type: data, label: Sender's Name}
+            - {name: to, type: text, label: To}
+            - {name: cc, type: text, label: Cc}
+            - {name: subject, type: data, label: Subject}
+            - {name: attachments, type: text, label: Attachments}
+            - {name: headers, type: text, label: Headers}
+            - {name: recipient, type: data, label: Recipient}
+            - {name: token, type: data, label: Tag}
+            - {name: verified, type: data, label: Sender Verified}
+          contract:
+            effect: transactional_action
+            completion: "The mail is a new ticket of this address, a message on the ticket it answers, or waits in the inbound log for staff; committed with this receipt"
+            returns: {type: object, properties: {entity: {type: ["string", "null"]}, id: {type: ["string", "null"], format: uuid, x-ferrum-link: Ticket}}}
+            agent: {money: false, destructive: false, decides: false}

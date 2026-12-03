@@ -11,8 +11,6 @@ build = "build.rs"
 ferrum-kernel = { git = "https://github.com/CBFerrum/Ferrum", branch = "main" }
 ferrum-meta = { git = "https://github.com/CBFerrum/Ferrum", branch = "main" }
 ferrum-domain = { git = "https://github.com/CBFerrum/Ferrum", branch = "main" }
-# Mail receives and sends: Helpdesk registers its support addresses with it and sends replies through it.
-ferrum-app-comms = { git = "https://github.com/CBFerrum/ferrum-app-comms", branch = "main" }
 async-trait = "0.1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = { version = "0.10", default-features = false }
@@ -25,6 +23,8 @@ tracing = "0.1"
 uuid = { version = "1.10", features = ["v4", "v7", "serde"] }
 
 [dev-dependencies]
+# Mail in the tests (its webhook, its records); the app itself asks Mail only through `uses` (connector `helpdesk_mail`).
+ferrum-app-comms = { git = "https://github.com/CBFerrum/ferrum-app-comms", branch = "main" }
 # ERP's records and operations in the tests (customers, invoices, the ledger); the app itself asks ERP only through `uses`.
 ferrum-app-erp = { git = "https://github.com/CBFerrum/ferrum-app-erp", branch = "main" }
 # A voicemail becomes a ticket: tested with the real app and its simulator.

@@ -132,8 +132,11 @@ skill and shift, and the same data set holds the customer's contracts, equipment
 
 - **Support Address.** An address customers write to (support@, billing@), with its team, default priority and
   ticket type, the Mail account replies go out from, and an optional brand. One can serve everyone or one per team.
-- **Registered with Mail.** Each enabled address is registered with the Mail app and kept in step as addresses
-  change. The address shows whether Mail took it and, if not, why. Mail hands each message over once, with its headers.
+- **Mail's inbound routes.** With the Mail connector (`helpdesk_mail`, app `helpdesk-mail`), each enabled address has
+  one inbound route of Mail's (Mail, Inbound Routes, marked managed), made, changed, disabled and taken away through
+  Mail's own operations (`comms.inbound_route.*`) as the address changes, and checked again by the upkeep. The address
+  shows whether Mail took it and, if not, why. The route hands each message to the address's hidden action `take_mail`
+  once, with its headers; Mail files the message on the ticket it became. Without the connector, mail is not taken in.
 - **New ticket or a reply.** Mail for an address becomes a new ticket of its team, or a message on the ticket it answers.
 - **Threading.** A reply is matched by the Message-ID it answers, then by the ticket's secret in the address it was
   written to (`support+<secret>@...`), then by the ticket number and secret in the subject tag
@@ -447,7 +450,7 @@ Upkeep (on a schedule): target checks and escalation, auto-close, reassignment, 
 
 | With | How | Needs |
 |---|---|---|
-| **Mail** | Inbound mail by registered support addresses, outbound replies with threading | Mail app 0.20 or later, a mailbox account |
+| **Mail** (`helpdesk_mail`) | Inbound mail by Mail's inbound routes (one per support address), outbound replies with threading, both through Mail's operations | Mail with package `comms` 0.14 or later, the connector, a mailbox account |
 | **Telecom** (`helpdesk_telecom`) | A caller's voicemail on the support number becomes a ticket with its recording | Telecom 0.9 or later, the connector, a Voicemail number in Administration |
 | **ERP** (`helpdesk_erp`) | A ticket's sales invoice and a maintenance contract's sales order; customers, items, serial numbers and stock movements for warranty | ERP installed |
 | **Field Service** | A service request takes a ticket's customer, contact, priority and equipment by number | Field Service installed |
@@ -603,10 +606,11 @@ Helpdesk is a native Ferrum app, compiled into the Ferrum server. Workspace admi
 (`/store/`); it ships in the official Ferrum server image. Self-hosters building their own image enable the
 `helpdesk` feature of the server. The ERP connector (`helpdesk-erp`) is offered where Helpdesk and ERP are both installed.
 
-1. Install Helpdesk. For email, install Mail (0.20 or later) and a mailbox account. Do not set the mailbox's
-   "create records" option: Helpdesk's addresses do that.
+1. Install Helpdesk. For email, install Mail (package `comms` 0.14 or later), the connector Helpdesk and Mail
+   (`helpdesk-mail`) and a mailbox account. Do not make an inbound route for a support address by hand: Helpdesk's
+   addresses make their own.
 2. Create a Support Team with its agents, and give people the roles: Support Agent, Support Manager or Knowledge Base Editor.
-3. Add a Support Address for each address customers write to, with its team and, if you like, a brand. Check it shows as registered with Mail.
+3. Add a Support Address for each address customers write to, with its team and, if you like, a brand. Check it shows as registered with Mail (its route is under Mail, Inbound Routes).
 4. Open Support Settings and choose what happens to unknown senders and unverified mail.
 5. Set the working hours in the platform's calendars (`helpdesk_hours`) and add service agreements with targets per priority.
 6. Add assignment rules, agent profiles (skills, shift and signature), saved replies and macros.

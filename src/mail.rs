@@ -1,94 +1,30 @@
-//! Where Helpdesk meets the Mail app. Mail receives and stores every message; Helpdesk registers each support
-//! address with it (`ferrum_app_comms::routes`) and Mail hands a message for one to [`Takes`], once, in the transaction
-//! that stores it, behind a savepoint of its own. Nothing of Mail's is read: the message arrives as [`Received`], with
-//! the headers Mail kept (`Communication.headers`), and goes through [`crate::inbound`].
+//! Where Helpdesk meets the Mail app (connector `helpdesk_mail`). Mail receives and stores every message; each support
+//! address has one inbound route of Mail's for its whole life, made, changed and taken away through Mail's own operations
+//! (`comms.inbound_route.*`, declared under `uses`, asked with `Kernel::call_tx` as the system, so the route is `managed`).
+//! The route runs the support address's hidden action `take_mail` with the message's parts as parameters, once, in the
+//! transaction that stores it (Mail's key `inbound:{route}:{message_id}`); the action answers the ticket the mail became or
+//! was added to, and Mail files its message there. Nothing of Mail's is read or written by Helpdesk: the message arrives
+//! as parameters and goes through [`crate::inbound`].
 //!
-//! A registration follows its address: made when an address is added or enabled, moved when it is changed, taken
-//! back when it is disabled or deleted, and checked again by the upkeep (what was refused is tried again). The address
-//! itself is registered, which also takes `support+<anything>@`: the tag is the ticket's secret in the Reply-To of
-//! what Helpdesk sends, so an answer finds its ticket by the address it was written to.
+//! The route of an address registers the address itself, which also takes `support+<anything>@`: the tag is the
+//! ticket's secret in the Reply-To of what Helpdesk sends, so an answer finds its ticket by the address it was written to.
 //!
-//! A failure in the pipeline is the mail's own, not Mail's: the work is undone to a savepoint and an entry in the
-//! Inbound Mail Log says what went wrong, and Mail goes on storing the message.
+//! A failure in the pipeline is the mail's own, not Mail's: the work is undone to a savepoint and an entry in the Inbound
+//! Mail Log says what went wrong, and Mail goes on storing the message.
 
-use crate::inbound::{self, Inbound, Outcome};
-use async_trait::async_trait;
-use ferrum_app_comms::routes::{self, Handler, Received, Registration};
+use crate::inbound::{self, Outcome};
+use crate::keys;
 use ferrum_domain::util::{b, id, s, sys};
-use ferrum_kernel::{Ctx, Doc, Kernel, Result, Tx};
-use serde_json::json;
-use std::collections::BTreeMap;
+use ferrum_kernel::capability::Invocation;
+use ferrum_kernel::{Ctx, Doc, Error, HookCtx, Kernel, Result, Tx};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
-/// What Mail calls it: the app id its handler and registrations go by.
-pub const APP: &str = "helpdesk";
+/// The connector that carries the routes and the action.
+const CONNECTOR: &str = "helpdesk_mail";
 
-/// The handler Mail hands support mail to.
-pub struct Takes;
-
-/// A message Mail hands over, as [`inbound`] reads one.
-pub fn from_received(m: &Received) -> Inbound {
-    Inbound {
-        message_id: m.message_id.clone(),
-        in_reply_to: m.in_reply_to.clone(),
-        references: m.references.clone(),
-        from_name: m.from_name.clone(),
-        from: m.from.clone(),
-        // Mail hands over the address headers as they were written (`"Ada" <ada@x.test>`): bare, lower case addresses here.
-        to: m.to.iter().flat_map(|a| inbound::addresses(Some(a))).collect(),
-        cc: m.cc.iter().flat_map(|a| inbound::addresses(Some(a))).collect(),
-        subject: m.subject.clone(),
-        text: m.text.clone(),
-        attachments: m.attachments.clone(),
-        headers: m.headers.iter().map(|(k, v)| (k.to_lowercase(), v.clone())).collect::<BTreeMap<_, _>>(),
-        communication: Some(m.communication),
-        reference: m.reference.as_ref().filter(|(entity, _)| entity == "Ticket").map(|(_, t)| *t),
-        recipient: Some(m.recipient.clone()),
-        token: m.token.clone(),
-    }
-}
-
-/// Puts a Mail message on a ticket.
-pub(crate) async fn link(k: &Kernel, sctx: &Ctx, tx: &mut Tx, communication: Uuid, ticket: Uuid) -> Result<()> {
-    let mut v = Doc::new();
-    v.insert("reference_entity".into(), json!("Ticket"));
-    v.insert("reference_id".into(), json!(ticket.to_string()));
-    k.set_values_tx(sctx, tx, "Communication", communication, v).await?;
-    Ok(())
-}
-
-#[async_trait]
-impl Handler for Takes {
-    async fn receive(&self, k: &Kernel, ctx: &Ctx, tx: &mut Tx, received: &Received) -> Result<()> {
-        // Mail filed onto some other record is that record's.
-        if received.reference.as_ref().is_some_and(|(entity, _)| entity != "Ticket") || ctx.schema.entity("SupportAddress").is_none() {
-            return Ok(());
-        }
-        let mail = from_received(received);
-        let sctx = sys(ctx);
-        sqlx::query("savepoint helpdesk_inbound").execute(&mut **tx).await?;
-        match inbound::receive(k, ctx, tx, &mail).await {
-            Ok(Outcome::Created(t) | Outcome::Added(t)) => {
-                sqlx::query("release savepoint helpdesk_inbound").execute(&mut **tx).await?;
-                link(k, &sctx, tx, received.communication, t).await?;
-            }
-            Ok(_) => {
-                sqlx::query("release savepoint helpdesk_inbound").execute(&mut **tx).await?;
-            }
-            Err(e) => {
-                sqlx::query("rollback to savepoint helpdesk_inbound").execute(&mut **tx).await?;
-                tracing::warn!("inbound mail {:?} was not taken in: {e}", mail.message_id);
-                inbound::log_failure(k, ctx, tx, &mail, &e.to_string()).await?;
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Registers the handler with Mail, once at startup.
-pub fn add_handler() {
-    routes::add_handler(APP, std::sync::Arc::new(Takes));
-}
+/// The action Mail's route runs.
+pub const TAKE: &str = "take_mail";
 
 /// The address a customer's answer to a ticket is written to: the support address with the ticket's secret in it
 /// (`support+<secret>@acme.test`; for a registered pattern, the secret where its `*` is).
@@ -100,25 +36,65 @@ pub fn tagged(address: &str, token: &str) -> Option<String> {
     Some(if local.contains('*') { format!("{}@{domain}", local.replacen('*', token, 1)) } else { format!("{local}+{token}@{domain}") })
 }
 
-/// Whether Mail is installed for this workspace, and with it the registrations.
-fn available(ctx: &Ctx) -> bool {
-    ctx.schema.entity("Communication").is_some()
-}
-
-/// Registers `address`; the reason when Mail refuses it (another app has it, it is a person's, or its domain is not one
-/// of the workspace's mail domains).
-async fn register(k: &Kernel, tx: &mut Tx, tenant: Uuid, address: &str) -> std::result::Result<(), String> {
-    sqlx::query("savepoint helpdesk_register").execute(&mut **tx).await.map_err(|e| e.to_string())?;
-    match routes::register(k, tx, tenant, &Registration { app: APP, address, keep_in_mailbox: true }).await {
+/// The action `take_mail` of a support address, as Mail's route runs it: the mail becomes a ticket of this address, a
+/// message on the ticket it answers, or waits in the log for staff. Answers `{entity, id}` of the ticket (Mail files the
+/// message there), or nulls when it became none. People never press it.
+pub(crate) async fn take(hc: &mut HookCtx<'_>, params: &Value) -> Result<Value> {
+    if !hc.ctx.is_system {
+        return Err(Error::Forbidden("mail is handed over by Mail".into()));
+    }
+    let mail = inbound::from_params(params);
+    sqlx::query("savepoint helpdesk_inbound").execute(&mut **hc.tx).await?;
+    match inbound::receive(hc.kernel, hc.ctx, hc.tx, &mail).await {
+        Ok(Outcome::Created(t) | Outcome::Added(t)) => {
+            sqlx::query("release savepoint helpdesk_inbound").execute(&mut **hc.tx).await?;
+            Ok(json!({"entity": "Ticket", "id": t}))
+        }
         Ok(_) => {
-            sqlx::query("release savepoint helpdesk_register").execute(&mut **tx).await.map_err(|e| e.to_string())?;
-            Ok(())
+            sqlx::query("release savepoint helpdesk_inbound").execute(&mut **hc.tx).await?;
+            Ok(json!({"entity": null, "id": null}))
         }
         Err(e) => {
-            sqlx::query("rollback to savepoint helpdesk_register").execute(&mut **tx).await.map_err(|e| e.to_string())?;
-            Err(e.to_string().chars().take(500).collect())
+            sqlx::query("rollback to savepoint helpdesk_inbound").execute(&mut **hc.tx).await?;
+            tracing::warn!("inbound mail {:?} was not taken in: {e}", mail.message_id);
+            inbound::log_failure(hc.kernel, hc.ctx, hc.tx, &mail, &e.to_string()).await?;
+            Ok(json!({"entity": null, "id": null}))
         }
     }
+}
+
+/// Whether the routes are Mail's to keep here: the connector is installed, and Mail with its inbound routes.
+fn available(ctx: &Ctx) -> bool {
+    ctx.schema.packages.iter().any(|p| p == CONNECTOR) && ctx.schema.entity("InboundRoute").is_some()
+}
+
+/// One of Mail's operations, as the system, behind a savepoint: a refusal leaves nothing of the call and is answered as
+/// its words (at most 500 characters); an error of the store itself stops the save.
+async fn ask(k: &Kernel, sctx: &Ctx, tx: &mut Tx, inv: Invocation) -> Result<std::result::Result<Value, String>> {
+    sqlx::query("savepoint helpdesk_register").execute(&mut **tx).await?;
+    match k.call_tx(&keys::handle()?, sctx, tx, &inv).await {
+        Ok(receipt) => {
+            sqlx::query("release savepoint helpdesk_register").execute(&mut **tx).await?;
+            Ok(Ok(receipt.result))
+        }
+        // The key was used with other words: what it asked for was done before.
+        Err(Error::Refused { code: "input_changed", .. }) => {
+            sqlx::query("rollback to savepoint helpdesk_register").execute(&mut **tx).await?;
+            Ok(Ok(Value::Null))
+        }
+        Err(e) if !e.is_retryable() => {
+            sqlx::query("rollback to savepoint helpdesk_register").execute(&mut **tx).await?;
+            Ok(Err(e.to_string().chars().take(500).collect()))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// The route of the support address `address` (one for its whole life), as Mail lists it.
+async fn route_of(k: &Kernel, sctx: &Ctx, tx: &mut Tx, address: Uuid) -> Result<Option<Doc>> {
+    let input = json!({"filters": [["target_entity", "=", "SupportAddress"], ["record", "=", address.to_string()]], "limit": 1});
+    let found = k.call_tx(&keys::handle()?, sctx, tx, &Invocation::new("comms.inbound_route.list", input)).await?.result;
+    Ok(found.as_array().and_then(|a| a.first()).and_then(Value::as_object).cloned())
 }
 
 async fn note(k: &Kernel, sctx: &Ctx, tx: &mut Tx, address: Uuid, current: &Doc, registered: bool, why: Option<String>) -> Result<()> {
@@ -135,32 +111,67 @@ async fn note(k: &Kernel, sctx: &Ctx, tx: &mut Tx, address: Uuid, current: &Doc,
     Ok(())
 }
 
-/// Keeps Mail's registration in step with a support address that was saved (`new`, with what it was in `old`) or deleted
-/// (`new` none): the old address taken back when it moved, was disabled or went, the new one registered when it is enabled.
+/// Brings the route of the support address `doc` in step with it: made when it is enabled and has none, changed when its
+/// address or its being enabled differs. What Mail refused is said on the address. Whether anything changed at Mail.
+async fn reconcile(k: &Kernel, sctx: &Ctx, tx: &mut Tx, doc: &Doc) -> Result<bool> {
+    let (Some(row), Some(address)) = (id(doc, "id"), s(doc, "address").map(inbound::norm)) else { return Ok(false) };
+    let enabled = b(doc, "enabled");
+    let (asked, changed) = match route_of(k, sctx, tx, row).await? {
+        None if !enabled => (Ok(Value::Null), false),
+        None => {
+            let values = json!({"channel": "Email", "address": address, "target_entity": "SupportAddress", "operation": TAKE,
+                                "record": row.to_string(), "keep_in_mailbox": true, "enabled": true});
+            let inv = Invocation::new("comms.inbound_route.create", json!({"values": values})).key(format!("support-address:{row}:{address}"));
+            (ask(k, sctx, tx, inv).await?, true)
+        }
+        Some(route) if s(&route, "address").map(inbound::norm).as_deref() != Some(address.as_str()) || b(&route, "enabled") != enabled => {
+            let route_id = s(&route, "id").unwrap_or_default().to_string();
+            let version = doc.get("version").and_then(Value::as_i64).unwrap_or(0);
+            let inv = Invocation::new("comms.inbound_route.update", json!({"id": route_id, "values": {"address": address, "enabled": enabled}}))
+                .key(format!("support-address:{row}:{address}:v{version}"));
+            (ask(k, sctx, tx, inv).await?, true)
+        }
+        Some(_) => (Ok(Value::Null), false),
+    };
+    match asked {
+        Ok(_) => note(k, sctx, tx, row, doc, enabled, None).await?,
+        Err(why) => note(k, sctx, tx, row, doc, false, Some(why)).await?,
+    }
+    Ok(changed)
+}
+
+/// Takes the route of a deleted support address away. Whether there was one.
+async fn remove(k: &Kernel, sctx: &Ctx, tx: &mut Tx, address: Uuid, route: Option<Doc>) -> Result<bool> {
+    let route = match route {
+        Some(r) => r,
+        None => match route_of(k, sctx, tx, address).await? {
+            Some(r) => r,
+            None => return Ok(false),
+        },
+    };
+    let inv = Invocation::new("comms.inbound_route.delete", json!({"id": s(&route, "id").unwrap_or_default()})).key(format!("support-address:{address}:gone"));
+    if let Err(why) = ask(k, sctx, tx, inv).await? {
+        tracing::warn!(%address, "the route of a deleted support address could not be taken away: {why}");
+    }
+    Ok(true)
+}
+
+/// Keeps Mail's route in step with a support address that was saved (`new`) or deleted (`new` none, `old` what it was).
 pub async fn sync(k: &Kernel, ctx: &Ctx, tx: &mut Tx, old: Option<&Doc>, new: Option<&Doc>) -> Result<()> {
     if !available(ctx) {
         return Ok(());
     }
     let sctx = sys(ctx);
-    let wanted = new.filter(|d| b(d, "enabled")).and_then(|d| s(d, "address")).map(inbound::norm);
-    if let Some(was) = old.and_then(|d| s(d, "address")).map(inbound::norm).filter(|a| Some(a) != wanted.as_ref()) {
-        routes::unregister(tx, ctx.tenant, APP, &was).await.or_else(|e| {
-            tracing::warn!(address = %was, "a support address could not be taken back from Mail: {e}");
-            Ok::<_, ferrum_kernel::Error>(false)
-        })?;
-    }
-    let (Some(doc), Some(row)) = (new, new.and_then(|d| id(d, "id"))) else { return Ok(()) };
-    match wanted {
-        Some(address) => match register(k, tx, ctx.tenant, &address).await {
-            Ok(()) => note(k, &sctx, tx, row, doc, true, None).await,
-            Err(why) => note(k, &sctx, tx, row, doc, false, Some(why)).await,
-        },
-        None => note(k, &sctx, tx, row, doc, false, None).await,
+    match (new, old.and_then(|d| id(d, "id"))) {
+        (Some(doc), _) => reconcile(k, &sctx, tx, doc).await.map(|_| ()),
+        (None, Some(gone)) => remove(k, &sctx, tx, gone, None).await.map(|_| ()),
+        (None, None) => Ok(()),
     }
 }
 
-/// For the upkeep: every enabled address registered, every registration of Helpdesk's that no enabled address stands
-/// behind taken back. Changes only what differs, so it is safe on every replica at once. Returns how many it changed.
+/// For the upkeep: every support address's route in step with it, and every route of Helpdesk's whose support address is
+/// gone taken away. Changes only what differs, under a lock, so it is safe on every replica at once. Returns how many it
+/// changed.
 pub async fn sync_all(k: &Kernel, ctx: &Ctx) -> Result<usize> {
     if ctx.schema.entity("SupportAddress").is_none() || !available(ctx) {
         return Ok(0);
@@ -169,35 +180,17 @@ pub async fn sync_all(k: &Kernel, ctx: &Ctx) -> Result<usize> {
     let mut tx = k.db.tenant_tx(ctx.tenant).await?;
     sqlx::query("select pg_advisory_xact_lock(hashtext($1))").bind(format!("helpdesk-upkeep|mail|{}", ctx.tenant)).execute(&mut *tx).await?;
     let addresses = k.find_tx(&sctx, &mut tx, "SupportAddress", &[], Some("address asc"), 1000).await?;
-    let mut have: Vec<String> = routes::registered(&mut tx, ctx.tenant, Some(APP)).await?.into_iter().map(|r| r.address).collect();
     let mut changed = 0;
     for a in &addresses {
-        let (Some(row), Some(address)) = (id(a, "id"), s(a, "address").map(inbound::norm)) else { continue };
-        if !b(a, "enabled") {
-            if have.contains(&address) {
-                routes::unregister(&mut tx, ctx.tenant, APP, &address).await?;
-                changed += 1;
-            }
-            note(k, &sctx, &mut tx, row, a, false, None).await?;
-            continue;
-        }
-        if have.contains(&address) {
-            note(k, &sctx, &mut tx, row, a, true, None).await?;
-            continue;
-        }
-        match register(k, &mut tx, ctx.tenant, &address).await {
-            Ok(()) => {
-                changed += 1;
-                note(k, &sctx, &mut tx, row, a, true, None).await?;
-            }
-            Err(why) => note(k, &sctx, &mut tx, row, a, false, Some(why)).await?,
-        }
-        have.push(address);
+        changed += usize::from(reconcile(k, &sctx, &mut tx, a).await?);
     }
-    let enabled: Vec<String> = addresses.iter().filter(|a| b(a, "enabled")).filter_map(|a| s(a, "address").map(inbound::norm)).collect();
-    for stale in have.iter().filter(|h| !enabled.contains(h)) {
-        if routes::unregister(&mut tx, ctx.tenant, APP, stale).await? {
-            changed += 1;
+    let ours: Vec<String> = addresses.iter().filter_map(|a| id(a, "id")).map(|i| i.to_string()).collect();
+    let input = json!({"filters": [["target_entity", "=", "SupportAddress"], ["managed", "=", true]], "limit": 1000});
+    let routes = k.call_tx(&keys::handle()?, &sctx, &mut tx, &Invocation::new("comms.inbound_route.list", input)).await?.result;
+    for route in routes.as_array().into_iter().flatten().filter_map(Value::as_object) {
+        let Some(record) = s(route, "record").and_then(|r| r.parse::<Uuid>().ok()) else { continue };
+        if !ours.contains(&record.to_string()) {
+            changed += usize::from(remove(k, &sctx, &mut tx, record, Some(route.clone())).await?);
         }
     }
     tx.commit().await?;

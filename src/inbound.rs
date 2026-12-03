@@ -1,8 +1,8 @@
 //! Customers writing to support: what becomes of a mail addressed to a support address.
 //!
-//! The Mail app receives the message and hands it over through the registration of the support address it was
-//! written to (`mail.rs`); this module decides what it means. Nothing here reads Mail's tables: a mail comes in as
-//! [`Inbound`], a plain description of the message, whatever brought it.
+//! The Mail app receives the message and hands it over through the inbound route of the support address it was written
+//! to, which runs the address's action `take_mail` (`mail.rs`); this module decides what it means. Nothing here reads
+//! Mail's tables: a mail comes in as [`Inbound`], a plain description of the message, whatever brought it ([`from_params`]).
 //!
 //! * A mail for no support address is not ours and is not logged.
 //! * Auto-replies, bounces, mailing-list mail, mail from a support address itself or from an address Helpdesk's
@@ -57,9 +57,10 @@ pub struct Inbound {
     /// Header names (any case) to values: Auto-Submitted, Precedence, List-Id, List-Unsubscribe, X-Autoreply,
     /// X-Failed-Recipients, and Mail's verdict `x-ferrum-auth`. Only what Mail kept of the mail.
     pub headers: BTreeMap<String, String>,
-    /// The Mail message this arrived as, to link it to the ticket.
+    /// The Mail message this arrived as (Mail files it on the ticket the action answers).
     pub communication: Option<Uuid>,
-    /// A ticket Mail already threaded it onto.
+    /// A ticket the mail is known to be about. Mail's route no longer says one (a reply's ticket is found by Helpdesk's own
+    /// three ways); kept for mail held before.
     pub reference: Option<Uuid>,
     /// The address on the message the registration matched, with its `+tag`.
     pub recipient: Option<String>,
@@ -79,6 +80,43 @@ pub enum Outcome {
     Ignored(&'static str),
     /// Already taken.
     Duplicate,
+}
+
+/// A mail as Mail's route hands it to `take_mail`: the parameters the action declares (`text` and `data`, all text).
+/// `message_id` bare; `in_reply_to` and `references` split on whitespace; `to` and `cc` lists of bare, lower-case
+/// addresses; `attachments` a JSON list (anything else: none); `headers` a JSON object, names in lower case, with
+/// `x-ferrum-auth: verified` when Mail says the sender was verified and the headers do not say otherwise.
+pub(crate) fn from_params(params: &Value) -> Inbound {
+    let text = |name: &str| params.get(name).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    let ids = |name: &str| -> Vec<String> { text(name).map(|v| v.split_whitespace().map(|m| m.trim_matches(['<', '>']).to_string()).collect()).unwrap_or_default() };
+    let listed = |name: &str| -> Vec<String> { text(name).map(|v| v.split(',').flat_map(|a| addresses(Some(a))).collect()).unwrap_or_default() };
+    let attachments = text("attachments").and_then(|v| serde_json::from_str::<Vec<Value>>(v).ok()).unwrap_or_default();
+    let mut headers: BTreeMap<String, String> = text("headers")
+        .and_then(|v| serde_json::from_str::<serde_json::Map<String, Value>>(v).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v)| (k.to_lowercase(), v.as_str().map_or_else(|| v.to_string(), str::to_string)))
+        .collect();
+    if text("verified") == Some("yes") && !headers.contains_key("x-ferrum-auth") {
+        headers.insert("x-ferrum-auth".into(), "verified".into());
+    }
+    Inbound {
+        message_id: text("message_id").map(|m| m.trim_matches(['<', '>']).to_string()).filter(|m| !m.is_empty()),
+        in_reply_to: ids("in_reply_to"),
+        references: ids("references"),
+        from_name: text("from_name").map(str::to_string),
+        from: text("from").unwrap_or_default().to_string(),
+        to: listed("to"),
+        cc: listed("cc"),
+        subject: text("subject").unwrap_or_default().to_string(),
+        text: params.get("text").and_then(Value::as_str).unwrap_or_default().to_string(),
+        attachments,
+        headers,
+        communication: text("communication").and_then(|c| c.parse().ok()),
+        reference: None,
+        recipient: text("recipient").map(str::to_string),
+        token: text("token").map(str::to_string),
+    }
 }
 
 pub fn norm(address: &str) -> String {
@@ -560,7 +598,7 @@ async fn append(k: &Kernel, sctx: &Ctx, tx: &mut Tx, ticket: Uuid, mail: &Inboun
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn append_with(k: &Kernel, sctx: &Ctx, tx: &mut Tx, ticket: Uuid, mail: &Inbound, files: &[Value], from: &str, copied: &[String]) -> Result<()> {
+pub(crate) async fn append_with(k: &Kernel, sctx: &Ctx, tx: &mut Tx, ticket: Uuid, mail: &Inbound, files: &[Value], from: &str, copied: &[String]) -> Result<()> {
     let t = k.get_tx(sctx, tx, "Ticket", ticket, true).await?;
     let mut conversation: Vec<Value> = rows(&t, "conversation").into_iter().map(Value::Object).collect();
     conversation.push(message(mail, files, from, &body_of(mail), copied));
@@ -668,18 +706,24 @@ impl DocHook for LogHook {
             Outcome::Created(t) | Outcome::Added(t) => t,
             other => return Err(Error::invalid(format!("the mail is not for a support address any more ({other:?})"))),
         };
-        if let Some(c) = mail.communication {
-            crate::mail::link(hc.kernel, &sctx, hc.tx, c, ticket).await?;
-        }
+        // Mail's message stays where Mail filed it (Helpdesk writes nothing of Mail's); the ticket's message names it.
         Ok(Some(json!({"ticket": ticket, "outcome": "Ticket Created"})))
     }
 }
 
-/// An address is stored as written in lower case, and Mail's registration of it follows it (`mail.rs`).
+/// An address is stored as written in lower case, and Mail's route for it follows it (`mail.rs`); Mail's route hands its
+/// mail to the address's action `take_mail` (the connector `helpdesk_mail` adds it).
 pub struct AddressHook;
 
 #[async_trait]
 impl DocHook for AddressHook {
+    async fn action(&self, hc: &mut HookCtx<'_>, name: &str, _doc: &Doc, params: &Value) -> Result<Option<Value>> {
+        if name != crate::mail::TAKE {
+            return Ok(None);
+        }
+        crate::mail::take(hc, params).await.map(Some)
+    }
+
     async fn before_validate(&self, _hc: &mut HookCtx<'_>, doc: &mut Doc) -> Result<()> {
         if let Some(a) = s(doc, "address").map(norm) {
             doc.insert("address".into(), json!(a));

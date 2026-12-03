@@ -1,5 +1,6 @@
-//! Customers write to support (`FERRUM_HELPDESK_TEST_DATABASE_URL`, reset first), through the real Mail app: each support
-//! address is registered with Mail and kept in step; mail to one becomes a ticket of its team, or a message on the ticket
+//! Customers write to support (`FERRUM_HELPDESK_TEST_DATABASE_URL`, reset first), through the real Mail app and the
+//! connector `helpdesk_mail`: each support address has one inbound route of Mail's, made and kept in step through Mail's
+//! operations; mail to one becomes a ticket of its team, or a message on the ticket
 //! it answers, matched by the headers Mail keeps (In-Reply-To, References), then by the secret in the address it was
 //! written to, and last by the subject's tag, never by subject text alone; copies and files are kept; loops, noise and
 //! floods are recognised and logged; unknown senders are handled as the settings say; mail that fails authentication
@@ -8,7 +9,6 @@
 
 mod common;
 use common::*;
-use ferrum_app_comms::routes;
 use ferrum_kernel::Ctx;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -77,22 +77,39 @@ async fn log(e: &Env, outcome: &str) -> Vec<ferrum_kernel::Doc> {
     e.list("InboundLog", json!({"outcome": outcome})).await
 }
 
-async fn registered(e: &Env) -> Vec<String> {
-    let mut tx = e.k.db.tenant_tx(e.tenant).await.unwrap();
-    let r = routes::registered(&mut tx, e.tenant, Some("helpdesk")).await.unwrap();
-    tx.commit().await.unwrap();
-    r.into_iter().map(|r| r.address).collect()
+/// The workspace as the system: what Mail's routes run as, and what may change a managed route.
+async fn system(e: &Env) -> Ctx {
+    Ctx::system(e.tenant, e.k.registry.schema(e.tenant).await.unwrap())
 }
 
-/// Another app's registration (or, with `remove`, taking it back).
+/// Helpdesk's routes at Mail (managed, for a support address), each with its address and whether it is enabled.
+async fn routes(e: &Env) -> Vec<ferrum_kernel::Doc> {
+    let q = ferrum_kernel::ListQuery {
+        filters: ferrum_kernel::query::parse_filters(&json!({"target_entity": "SupportAddress", "managed": true})).unwrap(),
+        limit: Some(500),
+        ..Default::default()
+    };
+    e.k.list(&system(e).await, "InboundRoute", &q).await.unwrap().rows
+}
+
+/// The addresses Mail routes to Helpdesk, sorted.
+async fn registered(e: &Env) -> Vec<String> {
+    let mut r: Vec<String> =
+        routes(e).await.iter().filter(|r| r["enabled"] == json!(true)).filter_map(|r| r["address"].as_str().map(str::to_lowercase)).collect();
+    r.sort();
+    r
+}
+
+/// A route of someone else's for `address` (an administrator's, making Tickets), or, with `remove`, taking it back.
 async fn other_app(e: &Env, address: &str, remove: bool) {
-    let mut tx = e.k.db.tenant_tx(e.tenant).await.unwrap();
     if remove {
-        routes::unregister(&mut tx, e.tenant, "crm", address).await.unwrap();
+        let theirs = e.list("InboundRoute", json!({"address": address})).await;
+        for r in theirs.iter().filter(|r| r["managed"] != json!(true)) {
+            e.k.delete(&e.admin, "InboundRoute", uid(r), None).await.unwrap();
+        }
     } else {
-        routes::register(&e.k, &mut tx, e.tenant, &routes::Registration { app: "crm", address, keep_in_mailbox: true }).await.unwrap();
+        e.insert("InboundRoute", json!({"channel": "Email", "address": address, "target_entity": "Ticket", "operation": "create"})).await;
     }
-    tx.commit().await.unwrap();
 }
 
 #[test]
@@ -146,11 +163,14 @@ async fn scenario() {
     // The upkeep: an address a workspace had before registrations existed is registered; one nothing stands behind is taken back;
     // what was refused is tried again, and the reason goes when it is registered.
     {
-        let mut tx = e.k.db.tenant_tx(e.tenant).await.unwrap();
-        routes::unregister(&mut tx, e.tenant, "helpdesk", "support@acme.test").await.unwrap();
-        routes::unregister(&mut tx, e.tenant, "helpdesk", "billing@acme.test").await.unwrap();
-        routes::register(&e.k, &mut tx, e.tenant, &routes::Registration { app: "helpdesk", address: "old@acme.test", keep_in_mailbox: true }).await.unwrap();
-        tx.commit().await.unwrap();
+        // Routes lost at Mail (support's and billing's), and one left behind by an address deleted without its hook.
+        let sys = system(&e).await;
+        for r in routes(&e).await.iter().filter(|r| matches!(r["address"].as_str(), Some("support@acme.test" | "billing@acme.test"))) {
+            e.k.delete(&sys, "InboundRoute", uid(r), None).await.unwrap();
+        }
+        let old = uid(&e.insert("SupportAddress", json!({"address": "old@acme.test", "team": support.to_string()})).await);
+        e.exec("delete from e_support_address where tenant_id = $1 and id = $2", &[old]).await;
+        assert!(registered(&e).await.contains(&"old@acme.test".to_string()));
     }
     other_app(&e, "desk@acme.test", true).await;
     ferrum_app_helpdesk::maintenance(&e.k, e.tenant).await.unwrap();
@@ -174,7 +194,7 @@ async fn scenario() {
     .await;
     let all = tickets(&e).await;
     assert_eq!(all.len(), 1, "once, not twice: {:?}", e.list("InboundLog", json!({})).await);
-    assert_eq!(m1["routed_to"], json!("helpdesk"), "Mail says which app took it");
+    assert!(!m1["routed_to"].is_null(), "Mail says a route took it: {}", m1["routed_to"]);
     let t_id = uid(&all[0]);
     let t = &e.get("Ticket", t_id).await;
     assert_eq!(
@@ -623,6 +643,14 @@ async fn scenario() {
     deliver(&e, agent_mail).await;
     assert_eq!(e.list("InboundLog", json!({"message_id": "sam-own@acme.test"})).await[0]["outcome"], json!("Added to Ticket"));
 
+    let kai = e.insert("Customer", json!({"customer_name": "Kai Ltd", "email": "kai@cust.test"})).await;
+    assert!(kai["id"].is_string());
+    let fresh = a_support_address_registers_its_route_through_the_gate(&e, support).await;
+    mail_to_it_opens_a_ticket_once(&e, fresh).await;
+    a_tagged_reply_finds_its_ticket(&e).await;
+    disabling_the_address_takes_the_route_away(&e, fresh).await;
+    a_person_cannot_press_take_mail(&e, fresh).await;
+    helpdesk_without_comms_installs_and_runs(&e).await;
     a_reply_is_one_mail_however_often_the_save_runs(&e, &agent, t_id).await;
     without_the_mail_connector_a_reply_goes_by_the_platforms_mailer(&e).await;
 
@@ -700,4 +728,109 @@ async fn without_the_mail_connector_a_reply_goes_by_the_platforms_mailer(e: &Env
     assert_eq!(sent_to("pat@cust.test").len(), 1, "the platform's mail queue sent it");
     let q = ferrum_kernel::ListQuery { filters: ferrum_kernel::query::parse_filters(&json!({"reference_id": t.to_string()})).unwrap(), ..Default::default() };
     assert!(e.k.list(&admin, "Communication", &q).await.unwrap().rows.is_empty(), "no Communication is made");
+}
+
+/// An enabled support address has one route at Mail, made through the gate: managed, running `take_mail` on it; saving
+/// the address again makes no second.
+async fn a_support_address_registers_its_route_through_the_gate(e: &Env, team: Uuid) -> Uuid {
+    let address = uid(&e.insert("SupportAddress", json!({"address": "kai-help@acme.test", "team": team.to_string()})).await);
+    let mine = |rs: Vec<ferrum_kernel::Doc>| rs.into_iter().filter(|r| r["record"] == json!(address.to_string())).collect::<Vec<_>>();
+    let made = mine(routes(e).await);
+    assert_eq!(made.len(), 1, "one route: {made:?}");
+    assert_eq!(
+        (made[0]["managed"].clone(), made[0]["operation"].clone(), made[0]["address"].clone(), made[0]["target_entity"].clone()),
+        (json!(true), json!("take_mail"), json!("kai-help@acme.test"), json!("SupportAddress"))
+    );
+    assert_eq!(e.get("SupportAddress", address).await["mail_registered"], json!(true));
+    e.update("SupportAddress", address, json!({"default_priority": "High"})).await;
+    assert_eq!(mine(routes(e).await).len(), 1, "saving it again makes no second route");
+    address
+}
+
+/// Mail to the address opens one ticket, which Mail files its message on; the same Message-ID again, through Mail and
+/// handed to the action again, is still one ticket.
+async fn mail_to_it_opens_a_ticket_once(e: &Env, address: Uuid) {
+    let m = mail("kai@cust.test", "kai-help@acme.test", "Kai's printer", "It smokes.", "kai1@cust.test");
+    let stored = deliver(e, m.clone()).await;
+    let made = e.list("Ticket", json!({"subject": "Kai's printer"})).await;
+    assert_eq!(made.len(), 1);
+    let ticket = uid(&made[0]);
+    assert_eq!(
+        (stored["reference_entity"].clone(), stored["reference_id"].clone()),
+        (json!("Ticket"), json!(ticket.to_string())),
+        "Mail filed its message on the ticket the action answered"
+    );
+    assert_eq!(e.post_mail(&raw(&m)).await["status"], json!("duplicate"), "Mail's own key");
+    // Handed over again (another route, a retry after Mail's key was lost): Helpdesk's own check takes it once.
+    let again = e
+        .k
+        .run_action(&system(e).await, "SupportAddress", address, "take_mail", json!({"from": "kai@cust.test", "text": "It smokes.",
+            "message_id": "<kai1@cust.test>", "to": "kai-help@acme.test", "subject": "Kai's printer", "recipient": "kai-help@acme.test"}))
+        .await
+        .expect("the system hands it over");
+    assert_eq!(again, json!({"entity": null, "id": null}), "a duplicate is no ticket");
+    assert_eq!(e.list("Ticket", json!({"subject": "Kai's printer"})).await.len(), 1, "still one ticket");
+}
+
+/// A reply written to `support+<secret>@…`, with nothing else to go by, is added to that ticket.
+async fn a_tagged_reply_finds_its_ticket(e: &Env) {
+    let ticket = uid(&e.list("Ticket", json!({"subject": "Kai's printer"})).await[0]);
+    let token = common::token(e, ticket).await;
+    let before = e.get("Ticket", ticket).await["conversation"].as_array().map_or(0, Vec::len);
+    deliver(e, mail("kai@cust.test", &format!("kai-help+{token}@acme.test"), "Another subject", "Still smoking.", "kai2@cust.test")).await;
+    let after = e.get("Ticket", ticket).await;
+    assert_eq!(after["conversation"].as_array().map_or(0, Vec::len), before + 1, "added to its conversation");
+    assert!(e.list("Ticket", json!({"subject": "Another subject"})).await.is_empty(), "no new ticket");
+}
+
+/// Disabled: the route is disabled and mail to the address opens nothing; enabled again: the same route works.
+async fn disabling_the_address_takes_the_route_away(e: &Env, address: Uuid) {
+    let route = |rs: Vec<ferrum_kernel::Doc>| rs.into_iter().filter(|r| r["record"] == json!(address.to_string())).collect::<Vec<_>>();
+    let was = route(routes(e).await);
+    e.update("SupportAddress", address, json!({"enabled": false})).await;
+    let off = route(routes(e).await);
+    assert_eq!((off.len(), off[0]["enabled"].clone()), (1, json!(false)), "the route is disabled, not a second made");
+    assert_eq!(e.get("SupportAddress", address).await["mail_registered"], json!(false));
+    deliver(e, mail("kai@cust.test", "kai-help@acme.test", "While off", "Anyone?", "kai3@cust.test")).await;
+    assert!(e.list("Ticket", json!({"subject": "While off"})).await.is_empty(), "a disabled address opens no ticket");
+    e.update("SupportAddress", address, json!({"enabled": true})).await;
+    let on = route(routes(e).await);
+    assert_eq!((on.len(), uid(&on[0]), on[0]["enabled"].clone()), (1, uid(&was[0]), json!(true)), "the same route, one row");
+    deliver(e, mail("kai@cust.test", "kai-help@acme.test", "On again", "Hello again.", "kai4@cust.test")).await;
+    assert_eq!(e.list("Ticket", json!({"subject": "On again"})).await.len(), 1);
+}
+
+/// `take_mail` is Mail's to run: an administrator pressing it is refused.
+async fn a_person_cannot_press_take_mail(e: &Env, address: Uuid) {
+    let r = e.action(&e.admin, "SupportAddress", address, "take_mail", json!({"from": "kai@cust.test", "text": "Forged."})).await;
+    assert!(matches!(r, Err(ferrum_kernel::Error::Forbidden(_))), "{r:?}");
+    assert!(e.list("Ticket", json!({"description": "Forged."})).await.is_empty());
+}
+
+/// A workspace with Helpdesk alone: an address saves (nothing to register it with), a ticket is raised and its reply goes
+/// by the platform's mail.
+async fn helpdesk_without_comms_installs_and_runs(e: &Env) {
+    let tenant = e
+        .k
+        .create_tenant(ferrum_kernel::tenant::NewTenant {
+            slug: "solo".into(),
+            name: "Helpdesk Alone".into(),
+            admin_email: "admin@solo.test".into(),
+            admin_password: PASSWORD.into(),
+            admin_name: None,
+            packages: vec!["helpdesk".into()],
+            settings: None,
+        })
+        .await
+        .expect("a workspace with Helpdesk alone");
+    let session = e.k.login("solo", "admin@solo.test", PASSWORD).await.expect("login");
+    let admin = e.k.load_ctx(tenant, session.user, Some(session.token_version), "it".into()).await.expect("ctx");
+    assert!(admin.schema.entity("InboundRoute").is_none() && !admin.schema.packages.iter().any(|p| p == "helpdesk_mail"));
+    let address = e.k.insert(&admin, "SupportAddress", obj(json!({"address": "help@solo.test"}))).await.expect("the address saves");
+    assert_eq!(address["mail_registered"], json!(false));
+    let t = uid(&e.k.insert(&admin, "Ticket", obj(json!({"subject": "Alone", "contact_email": "lu@cust.test", "contact_name": "Lu"}))).await.unwrap());
+    let conv = json!([{"author_kind": "Agent", "body": "Answered without Mail.", "is_internal": false}]);
+    e.k.update(&admin, "Ticket", t, obj(json!({"conversation": conv})), None).await.expect("replied to");
+    drain(&e.k).await;
+    assert_eq!(sent_to("lu@cust.test").len(), 1, "by the platform's mail");
 }

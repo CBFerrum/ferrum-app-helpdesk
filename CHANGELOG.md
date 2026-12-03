@@ -2,9 +2,10 @@
 
 ## 0.25.0
 
-Needs Mail (Comms) with package `comms` 0.13.5 or later where the Mail connector is on.
+Needs Mail (Comms) with package `comms` 0.14.0 or later (inbound routes) where the Mail connector is on; the connector `helpdesk_mail` must be installed for mail to reach tickets. Helpdesk no longer compiles against Mail.
 
 - **Replies go out through Mail's operation (connector `helpdesk_mail` 0.1.0, app `helpdesk-mail`).** Where the Mail connector is installed, an agent's reply is Mail's own `comms.communication.create`, asked through the platform's gate (declared under `uses`, called with `Kernel::call_tx`) under the key `ticket-mail:{ticket}:{reply}`: a save that runs again sends no second mail, and each reply is a mail of its own. Threading, copies, the Reply-To with the ticket's secret, the account and the files are as before. Without the connector a reply goes by the platform's mail, also where Mail is installed. Helpdesk checks a Message-ID itself (no longer Mail's code).
+- **Mail to a support address becomes a ticket through Mail's inbound routes.** Each support address has one route of Mail's for its whole life, made, changed, disabled and deleted through `comms.inbound_route.create`, `.update`, `.delete` and `.list` as the system (a managed route), under keys `support-address:{id}:{address}`; the upkeep makes what is missing and deletes a route whose address is gone. The route runs the address's hidden action `take_mail` (people cannot press it) with the message's parts; the ticket it becomes or is added to is the answer, and Mail files the message there (Helpdesk no longer writes Mail's records). A reply finds its ticket by Helpdesk's own three ways: the tag in the address, In-Reply-To and References, and the subject's tag. Mail held for review and then released keeps its Mail message where Mail filed it. Mail's old Rust registration (`routes`) is no longer used.
 
 ## 0.23.2
 

@@ -51,8 +51,6 @@ pub fn register(hooks: &mut HookRegistry) {
         .register("TagRule", Arc::new(tags::RuleHook))
         .register("SupportAddress", Arc::new(inbound::AddressHook))
         .register("InboundLog", Arc::new(inbound::LogHook));
-    // Mail hands the mail for a registered support address to this app, once; there is no hook on Mail's records.
-    mail::add_handler();
     // A voicemail Telecom reports becomes a ticket where the connector `helpdesk_telecom` is installed (voicemail.rs).
     hooks.add_event_sink(Arc::new(voicemail::VoicemailSink));
     // A solved ticket's customer is asked for a score by a Forms survey, and the answer is kept on the ticket (forms.rs).
