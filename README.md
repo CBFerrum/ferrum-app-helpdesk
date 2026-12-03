@@ -447,6 +447,7 @@ Upkeep (on a schedule): target checks and escalation, auto-close, reassignment, 
 | With | How | Needs |
 |---|---|---|
 | **Mail** | Inbound mail by registered support addresses, outbound replies with threading | Mail app 0.20 or later, a mailbox account |
+| **Forms** (`helpdesk_forms`) | A solved ticket's customer is asked for an NPS or CES score by a Forms survey, and the score is kept on the ticket | Forms 0.9 or later, the connector, a published survey named in Support Settings |
 | **Telecom** (`helpdesk_telecom`) | A caller's voicemail on the support number becomes a ticket with its recording | Telecom 0.9 or later, the connector, a Voicemail number in Administration |
 | **ERP** (`helpdesk_erp`) | A ticket's sales invoice and a maintenance contract's sales order; customers, items, serial numbers and stock movements for warranty | ERP installed |
 | **Field Service** | A service request takes a ticket's customer, contact, priority and equipment by number | Field Service installed |
@@ -484,7 +485,7 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 | Article suggestions for agents while replying | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Article translations and versions | ✅⁸ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Customer satisfaction survey by mailed link | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 |
-| NPS and CES surveys | ❌ | 🟡 | 🟡 | ✅ | ✅ | ❌ |
+| NPS and CES surveys | ✅ | 🟡 | 🟡 | ✅ | ✅ | ❌ |
 | AI: suggested replies, summaries, answer bot | ❌ | ✅ | ✅ | ✅ | ✅ | 🟡 |
 | See who else is viewing a ticket | ❌⁴ | ✅ | ✅ | ✅ | 🟡 | ✅ |
 | Time tracking on tickets | ✅ | 🟡 | ✅ | ❌ | 🟡 | ✅ |
@@ -585,7 +586,6 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 
 **Customers**
 - [ ] A richer portal: company-wide view, reopen, status words of your own.
-- [ ] NPS and CES surveys.
 - [ ] Several brands with their own portals and help centres.
 - [ ] Community forum.
 
