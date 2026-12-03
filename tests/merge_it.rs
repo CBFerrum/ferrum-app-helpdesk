@@ -44,7 +44,12 @@ async fn scenario() {
     ferrum_kernel::vault::open(&db, opener, false).await.expect("the vault");
     let mut packages = ferrum_domain::packages().expect("platform packages");
     packages.extend(ferrum_app_erp::packages().expect("ERP's packages"));
-    packages.extend(ferrum_app_helpdesk::packages().expect("app packages").into_iter().filter(|p| !matches!(p.name(), "helpdesk_telecom" | "helpdesk_forms" | "helpdesk_mail" | "helpdesk_phone")));
+    packages.extend(
+        ferrum_app_helpdesk::packages()
+            .expect("app packages")
+            .into_iter()
+            .filter(|p| !matches!(p.name(), "helpdesk_telecom" | "helpdesk_forms" | "helpdesk_mail" | "helpdesk_phone")),
+    );
     let catalog = Catalog::from_packages(packages).expect("catalog");
     let mut hooks = HookRegistry::default();
     ferrum_domain::register(&mut hooks);

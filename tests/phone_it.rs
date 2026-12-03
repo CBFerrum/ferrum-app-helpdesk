@@ -126,9 +126,8 @@ async fn answered_call_makes_none(e: &Env, support: Uuid, other: Uuid) {
 
 /// A workspace without the connector: the event changes nothing, and tickets work.
 async fn without_comms_nothing(e: &Env, support: Uuid) {
-    let tenant = e
-        .k
-        .create_tenant(ferrum_kernel::tenant::NewTenant {
+    let tenant =
+        e.k.create_tenant(ferrum_kernel::tenant::NewTenant {
             slug: "nophone".into(),
             name: "No Phone".into(),
             admin_email: "admin@nophone.test".into(),

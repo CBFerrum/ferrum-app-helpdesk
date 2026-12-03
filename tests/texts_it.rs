@@ -59,7 +59,12 @@ async fn text_in(e: &Env, from: &str, words: &str, on: Option<(&str, Uuid)>) -> 
 
 async fn filed(e: &Env, send: Uuid) -> (Option<String>, Option<Uuid>) {
     let mut tx = e.k.db.tenant_tx(e.tenant).await.unwrap();
-    let r = sqlx::query_as("select entity, record_id from message_send where tenant_id = $1 and id = $2").bind(e.tenant).bind(send).fetch_one(&mut *tx).await.unwrap();
+    let r = sqlx::query_as("select entity, record_id from message_send where tenant_id = $1 and id = $2")
+        .bind(e.tenant)
+        .bind(send)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     r
 }

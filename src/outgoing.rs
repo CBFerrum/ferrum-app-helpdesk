@@ -335,9 +335,8 @@ pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Do
         };
         if via_mail {
             // The row's id, or for a row the platform has not given one yet, its place in the conversation (1-based).
-            let comment = id(m, "id").map(|i| i.to_string()).unwrap_or_else(|| {
-                rows(doc, "conversation").iter().position(|r| r == m).map_or(0, |p| p + 1).to_string()
-            });
+            let comment =
+                id(m, "id").map(|i| i.to_string()).unwrap_or_else(|| rows(doc, "conversation").iter().position(|r| r == m).map_or(0, |p| p + 1).to_string());
             let key = format!("ticket-mail:{ticket}:{comment}");
             let mut values = json!({"channel": "Email", "direction": "Sent", "subject": title, "content": html, "text_content": plain(body),
                 "recipients": to, "cc": if copies.is_empty() { Value::Null } else { json!(copies.join(", ")) },
@@ -474,10 +473,8 @@ async fn reply_address(hc: &mut HookCtx<'_>, doc: &Doc) -> Result<Option<Doc>> {
 /// In-Reply-To and References for a reply: the customer's latest message id (else the latest of any), and the ids of
 /// the conversation before it, oldest first, at most twenty; only what Mail takes as a message id.
 fn threading(doc: &Doc) -> (Option<String>, Vec<String>) {
-    let ids: Vec<(bool, String)> = rows(doc, "conversation")
-        .iter()
-        .filter_map(|m| Some((s(m, "author_kind") == Some("Customer"), message_id(s(m, "message_id")?)?)))
-        .collect();
+    let ids: Vec<(bool, String)> =
+        rows(doc, "conversation").iter().filter_map(|m| Some((s(m, "author_kind") == Some("Customer"), message_id(s(m, "message_id")?)?))).collect();
     let latest = ids.iter().rev().find(|(customer, _)| *customer).or(ids.last()).map(|(_, m)| m.clone());
     let mut chain: Vec<String> = Vec::new();
     for (_, m) in &ids {

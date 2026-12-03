@@ -88,7 +88,8 @@ pub enum Outcome {
 /// `x-ferrum-auth: verified` when Mail says the sender was verified and the headers do not say otherwise.
 pub(crate) fn from_params(params: &Value) -> Inbound {
     let text = |name: &str| params.get(name).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
-    let ids = |name: &str| -> Vec<String> { text(name).map(|v| v.split_whitespace().map(|m| m.trim_matches(['<', '>']).to_string()).collect()).unwrap_or_default() };
+    let ids =
+        |name: &str| -> Vec<String> { text(name).map(|v| v.split_whitespace().map(|m| m.trim_matches(['<', '>']).to_string()).collect()).unwrap_or_default() };
     let listed = |name: &str| -> Vec<String> { text(name).map(|v| v.split(',').flat_map(|a| addresses(Some(a))).collect()).unwrap_or_default() };
     let attachments = text("attachments").and_then(|v| serde_json::from_str::<Vec<Value>>(v).ok()).unwrap_or_default();
     let mut headers: BTreeMap<String, String> = text("headers")
@@ -599,7 +600,16 @@ async fn append(k: &Kernel, sctx: &Ctx, tx: &mut Tx, ticket: Uuid, mail: &Inboun
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) async fn append_with(k: &Kernel, sctx: &Ctx, tx: &mut Tx, ticket: Uuid, mail: &Inbound, files: &[Value], from: &str, copied: &[String]) -> Result<()> {
+pub(crate) async fn append_with(
+    k: &Kernel,
+    sctx: &Ctx,
+    tx: &mut Tx,
+    ticket: Uuid,
+    mail: &Inbound,
+    files: &[Value],
+    from: &str,
+    copied: &[String],
+) -> Result<()> {
     let t = k.get_tx(sctx, tx, "Ticket", ticket, true).await?;
     let mut conversation: Vec<Value> = rows(&t, "conversation").into_iter().map(Value::Object).collect();
     conversation.push(message(mail, files, from, &body_of(mail), copied));

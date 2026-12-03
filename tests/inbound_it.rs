@@ -704,9 +704,8 @@ async fn a_reply_is_one_mail_however_often_the_save_runs(e: &Env, agent: &Ctx, t
 /// A workspace with Mail but without the connector `helpdesk_mail`: a reply goes by the platform's mailer, and Mail holds
 /// no Communication for it.
 async fn without_the_mail_connector_a_reply_goes_by_the_platforms_mailer(e: &Env) {
-    let tenant = e
-        .k
-        .create_tenant(ferrum_kernel::tenant::NewTenant {
+    let tenant =
+        e.k.create_tenant(ferrum_kernel::tenant::NewTenant {
             slug: "nomail".into(),
             name: "Mail Without The Connector".into(),
             admin_email: "admin@nomail.test".into(),
@@ -762,10 +761,15 @@ async fn mail_to_it_opens_a_ticket_once(e: &Env, address: Uuid) {
     );
     assert_eq!(e.post_mail(&raw(&m)).await["status"], json!("duplicate"), "Mail's own key");
     // Handed over again (another route, a retry after Mail's key was lost): Helpdesk's own check takes it once.
-    let again = e
-        .k
-        .run_action(&system(e).await, "SupportAddress", address, "take_mail", json!({"from": "kai@cust.test", "text": "It smokes.",
-            "message_id": "<kai1@cust.test>", "to": "kai-help@acme.test", "subject": "Kai's printer", "recipient": "kai-help@acme.test"}))
+    let again =
+        e.k.run_action(
+            &system(e).await,
+            "SupportAddress",
+            address,
+            "take_mail",
+            json!({"from": "kai@cust.test", "text": "It smokes.",
+            "message_id": "<kai1@cust.test>", "to": "kai-help@acme.test", "subject": "Kai's printer", "recipient": "kai-help@acme.test"}),
+        )
         .await
         .expect("the system hands it over");
     assert_eq!(again, json!({"entity": null, "id": null}), "a duplicate is no ticket");
@@ -810,9 +814,8 @@ async fn a_person_cannot_press_take_mail(e: &Env, address: Uuid) {
 /// A workspace with Helpdesk alone: an address saves (nothing to register it with), a ticket is raised and its reply goes
 /// by the platform's mail.
 async fn helpdesk_without_comms_installs_and_runs(e: &Env) {
-    let tenant = e
-        .k
-        .create_tenant(ferrum_kernel::tenant::NewTenant {
+    let tenant =
+        e.k.create_tenant(ferrum_kernel::tenant::NewTenant {
             slug: "solo".into(),
             name: "Helpdesk Alone".into(),
             admin_email: "admin@solo.test".into(),
