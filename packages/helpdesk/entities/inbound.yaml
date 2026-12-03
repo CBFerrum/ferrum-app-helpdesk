@@ -4,6 +4,7 @@
   module: support
   title_field: brand_name
   description: "What a customer knows a support address by: a name, the words that end every public reply sent under it, and what goes before and after the reply. A support address names its brand; replies to its tickets carry them."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: brand_name, type: data, required: true, unique: true, in_list: true, max_length: 80}
     - {name: display_name, type: data, max_length: 80, in_list: true, description: "The name the customer sees on the reply address (Acme Support <support@acme.test>) and in the message template as values.brand; empty: the brand's name"}
@@ -18,6 +19,7 @@
   module: support
   title_field: address
   description: "An address customers write to: support@ for everyone, or one per team or brand. Mail the Mail app receives for it becomes a new ticket of its team, or a message on the ticket it answers."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: address, type: email, required: true, unique: true, in_list: true}
     - {name: label, type: data, in_list: true, label: Label, description: "A name for the address, for people here; what customers see is its brand"}
@@ -39,6 +41,7 @@
   title_field: subject
   search_fields: [from_address, subject]
   description: "What became of each mail addressed to a support address: a ticket, a message, or why it was not either. Mail held for review waits here."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: received_at, type: datetime, read_only: true, in_list: true, index: true, default_expr: now}
     - {name: from_address, type: data, read_only: true, in_list: true, in_filter: true, max_length: 320}
@@ -53,10 +56,10 @@
     - {name: payload, type: json, read_only: true, hidden: true, no_copy: true, description: "The held mail, kept until staff release or discard it"}
   actions:
     - {name: release, label: Open a Ticket From It, permission: write, condition: "doc.outcome == 'Held'",
-       contract: {effect: transactional_action, completion: "The held mail is a new ticket, or a message on the ticket it answers, and the log row says which, committed with this receipt",
+       contract: {agent: {money: false, destructive: false, decides: true}, effect: transactional_action, completion: "The held mail is a new ticket, or a message on the ticket it answers, and the log row says which, committed with this receipt",
                   returns: {type: object, properties: {ticket: {type: string, format: uuid, "x-ferrum-link": Ticket}, outcome: {type: string}}}}}
     - {name: discard, label: Discard, permission: write, condition: "doc.outcome == 'Held'",
-       contract: {effect: transactional_action, completion: "The held mail is marked Ignored, discarded by staff, and its body is no longer kept in the log",
+       contract: {agent: {money: false, destructive: true, decides: true}, effect: transactional_action, completion: "The held mail is marked Ignored, discarded by staff, and its body is no longer kept in the log",
                   returns: {type: object, properties: {outcome: {type: string}}}}}
   list: {columns: [received_at, from_address, subject, outcome, reason, ticket], sort: received_at desc}
 
@@ -67,6 +70,7 @@
   title_field: agent
   owner_fields: [agent]
   description: "What assignment rules and replies know of an agent: the skills and languages they cover, the working calendar they are on shift by, and the signature their replies end with."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: agent, type: email, required: true, unique: true, in_list: true, description: "The address the agent signs in with"}
     - {name: display_name, type: data, in_list: true}
