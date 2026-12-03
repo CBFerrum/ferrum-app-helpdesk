@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1
+
+The app now says what an agent's calls are (AG-4). Tickets are marked as leaving the installation (creating or changing one can send a reply). Releasing held mail, accepting or declining a warranty claim, the customer's rating, and the sender settings stay a person's decision; ignoring held mail and merging tickets are destructive. The table `helpdesk_mail_token` is listed as plain. Package `helpdesk` 0.13.1. No code or database change.
+
 ## 0.23.0
 
 Needs ERP 0.34 or later where the ERP connector is on (it offers `selling.company.customers_of`) and Telecom 0.9 or later where the Telecom connector is. A workspace upgrades without doing anything; nothing is lost.

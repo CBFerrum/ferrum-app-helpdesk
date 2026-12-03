@@ -2,6 +2,7 @@
   label: Support Settings
   kind: settings
   module: support
+  agent: {money: false, decides: [unknown_senders, unverified_senders], sends: false}
   fields:
     - {name: auto_close_days, type: int, label: Close Resolved Tickets After (Days), default: 7, min: 0, max: 3650, description: "Resolved tickets without a customer reply close automatically after this many days; 0 = never"}
     - {name: outside_entitlement, type: select, options: [Inform, Hold for Approval], default: Inform, required: true, label: Tickets Outside Entitlement,
@@ -29,6 +30,7 @@
   kind: master
   module: support
   title_field: type_name
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: type_name, type: data, required: true, unique: true, in_list: true}
     - {name: description, type: text}
@@ -48,6 +50,7 @@
   module: support
   title_field: team_name
   description: "Agents who share a ticket queue. Restrict an agent to their teams' tickets with a Support Team scope on the user."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: team_name, type: data, required: true, unique: true, in_list: true}
     - {name: description, type: text}
@@ -60,6 +63,7 @@
   module: support
   title_field: rule_name
   description: "Routes new unassigned tickets, and reopened ones when Support Settings say so: the enabled rule with the highest priority whose condition matches picks the team and an agent in it."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: rule_name, type: data, required: true, unique: true, in_list: true}
     - {name: team, type: link, to: SupportTeam, required: true, in_list: true, in_filter: true}
@@ -92,6 +96,7 @@
   module: support
   title_field: sla_name
   description: "Response and resolution targets per priority, counted in working time on the agreement's own calendar, else on helpdesk_hours (Admin, Calendars: hours, time zone with daylight saving, dated exceptions). The most specific enabled agreement applies: customer, then customer group (nearest), then team and ticket type, then the default one without criteria. A customer's support contract can name one that applies whatever else would."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: sla_name, type: data, label: Name, required: true, unique: true, in_list: true}
     - {name: enabled, type: check, default: true, in_list: true, in_filter: true}
@@ -112,6 +117,7 @@
   module: support
   title_field: rule_name
   description: "What happens when a ticket's agreement is at risk or breached, or when a condition holds. Rules fire in order of level, each at most once on a ticket, one per run of the check."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: rule_name, type: data, label: Name, required: true, unique: true, in_list: true}
     - {name: enabled, type: check, default: true, in_list: true, in_filter: true}
@@ -132,6 +138,7 @@
   module: support
   title_field: contract_name
   description: "What a customer is entitled to: a period, optionally an agreement that applies whatever else would, and optionally a number of tickets."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: contract_name, type: data, label: Name, required: true, unique: true, in_list: true}
     - {name: customer, type: link, to: Customer, required: true, in_list: true, in_filter: true, index: true}
@@ -169,6 +176,7 @@
   module: support
   title_field: status_name
   description: "A workspace's own name for where a ticket stands, inside one of the four working stages. The stage is what queues, service targets and reports read; this is what the team reads."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: status_name, type: data, required: true, unique: true, in_list: true, max_length: 60}
     - {name: category, type: select, label: Stage, options: [Open, Replied, On Hold, Resolved], required: true, in_list: true, in_filter: true, description: "The stage a ticket is in while it has this status. Open: waits for the team. Replied: waits for the customer. On Hold: parked. Resolved: done"}
@@ -202,6 +210,7 @@
   numbering: {template: "TKT-{YYYY}-{seq:6}", date_field: opened_at}
   search_fields: [contact_email, contact_name, customer_name]
   owner_fields: [assigned_to]
+  agent: {money: false, decides: false, sends: false, external: [create, update]}
   fields:
     - {name: subject, type: data, required: true, in_list: true, max_length: 300}
     - {name: description, type: markdown}
@@ -297,15 +306,15 @@
   actions:
     - {name: merge_tickets, label: Merge Tickets Into This One, permission: write, condition: "doc.status != 'Closed'",
        params: [{name: numbers, label: Tickets to merge, type: text, required: true, description: "The numbers of the duplicates, separated by commas or lines. They must be this customer's; their conversation, files, watchers and tags move here, and they close as merged"}],
-       contract: {effect: transactional_action, completion: "Each ticket named is closed as merged into this one, and its conversation, files, comments, watchers and tags are on this one, committed with this receipt. It is not undone",
+       contract: {agent: {money: false, destructive: true, decides: false}, effect: transactional_action, completion: "Each ticket named is closed as merged into this one, and its conversation, files, comments, watchers and tags are on this one, committed with this receipt. It is not undone",
                   returns: {type: object, properties: {merged: {type: array, items: {type: string}}, messages_moved: {type: integer}, message: {type: string}}}}}
     - {name: apply_macro, label: Apply a Macro, permission: write, condition: "doc.status != 'Closed'",
        params: [{name: macro, label: Macro, type: link, to: SupportMacro, required: true, description: "Its steps run in order on this ticket, all or none"}],
-       contract: {effect: transactional_action, completion: "Every step of the macro is applied to the ticket in one save, or none is, committed with this receipt; a reply step is sent as any reply is",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "Every step of the macro is applied to the ticket in one save, or none is, committed with this receipt; a reply step is sent as any reply is",
                   returns: {type: object, properties: {applied: {type: integer}, macro: {type: string}}}}}
     - {name: rate, label: Rate the Help, permission: read, condition: "(doc.status == 'Resolved' || doc.status == 'Closed') && !(doc.satisfaction_rating > 0)",
        params: [{name: rating, label: "How did we do? (1 to 5)", type: int, required: true, description: "1 is poor, 5 is excellent"}, {name: feedback, label: Comment, type: text}],
-       contract: {effect: transactional_action, completion: "The rating and comment are kept on the ticket, once; a low rating has reopened it or told the lead where Support Settings say so",
+       contract: {agent: {money: false, destructive: false, decides: true}, effect: transactional_action, completion: "The rating and comment are kept on the ticket, once; a low rating has reopened it or told the lead where Support Settings say so",
                   returns: {type: object, properties: {rated: {type: integer}}}}}
     - name: suggest_articles
       label: Suggest Articles
@@ -328,19 +337,20 @@
         - {name: message, label: Message, type: data, required: true, description: "The id of a public message from the customer in this ticket's conversation"}
         - {name: subject, label: Subject, type: data, description: "The new ticket's subject; the start of the message when empty"}
       contract:
+        agent: {money: false, destructive: false, decides: false}
         effect: transactional_action
         completion: "A new ticket holds the message as its description, for the same customer and contact, linked to this one, and the message is marked with its number, committed with this receipt"
         returns: {type: object, properties: {entity: {type: string}, id: {type: string, format: uuid, "x-ferrum-link": Ticket}, number: {type: [string, "null"]}}}
     - {name: make_warranty_claim, label: Create Warranty Claim, permission: write, condition: "doc.item != null && doc.customer != null",
-       contract: {effect: transactional_action, completion: "A warranty claim for the ticket's customer and item exists and names this ticket, committed with this receipt",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "A warranty claim for the ticket's customer and item exists and names this ticket, committed with this receipt",
                   returns: {type: object, properties: {entity: {type: string}, id: {type: string, format: uuid, "x-ferrum-link": WarrantyClaim}, number: {type: [string, "null"]}}}}}
     - {name: approve_outside_entitlement, label: Approve Work Outside Entitlement, permission: write, condition: "doc.entitlement_approval == 'Waiting'",
        params: [{name: reason, label: Why, type: data, required: true, description: "Why this customer's ticket is worked though their contract does not cover it"}],
-       contract: {effect: transactional_action, completion: "The ticket is Open and marked Approved, with who decided and why, committed with this receipt",
+       contract: {agent: {money: false, destructive: false, decides: true}, effect: transactional_action, completion: "The ticket is Open and marked Approved, with who decided and why, committed with this receipt",
                   returns: {type: object, properties: {status: {type: string}, entitlement_approval: {type: string}}}}}
     - {name: decline_outside_entitlement, label: Decline Work Outside Entitlement, permission: write, condition: "doc.entitlement_approval == 'Waiting'",
        params: [{name: reason, label: Why, type: data, required: true, description: "Why it is not worked: the customer is told once someone replies"}],
-       contract: {effect: transactional_action, completion: "The ticket is Resolved and marked Declined, with who decided and why, committed with this receipt",
+       contract: {agent: {money: false, destructive: false, decides: true}, effect: transactional_action, completion: "The ticket is Resolved and marked Declined, with who decided and why, committed with this receipt",
                   returns: {type: object, properties: {status: {type: string}, entitlement_approval: {type: string}}}}}
   targets:
     - {name: respond, label: First Response, calendar: helpdesk_hours, calendar_field: sla_calendar, start_field: sla_start, within: "doc.response_secs > 0 ? 'PT' + string(doc.response_secs) + 'S' : ''", pause_when: "(doc.status == 'On Hold' && doc.sla_pause_hold) || (doc.status == 'Replied' && doc.sla_pause_replied)",
@@ -364,6 +374,7 @@
   title_field: title
   search_fields: [body]
   description: "A reply written once, inserted from a ticket's composer. The workspace's own merge fields are filled in from the ticket by the action Fill In for a Ticket: {{customer.first_name}}, {{customer.name}}, {{customer.company}}, {{ticket.number}}, {{ticket.subject}}, {{ticket.priority}}, {{ticket.status}}, {{ticket.link}}, {{agent.first_name}} and {{agent.name}}. A field that does not exist is left empty."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: title, type: data, required: true, max_length: 120, in_list: true}
     - {name: scope, type: select, options: [Personal, Team, Everyone], required: true, default: Personal, in_list: true, in_filter: true, description: "Personal: only you. Team: the team's members. Everyone: every agent"}
@@ -372,7 +383,7 @@
     - {name: uses, type: int, label: Times Used, default: 0, read_only: true, no_copy: true, in_list: true}
   actions:
     - {name: used, label: Count a Use, permission: read,
-       contract: {effect: transactional_action, completion: "The reply's count of uses is one higher",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "The reply's count of uses is one higher",
                   returns: {type: object, properties: {uses: {type: integer}}}}}
     - {name: render, label: Fill In for a Ticket, permission: read, read_only: true,
        params: [{name: ticket, label: Ticket, type: link, to: Ticket, required: true}],
@@ -386,6 +397,7 @@
   kind: master
   module: support
   title_field: category_name
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: category_name, type: data, required: true, unique: true, in_list: true}
     - {name: parent_category, type: link, to: KbCategory, link_filters: {is_group: true}, in_list: true}
@@ -409,6 +421,7 @@
   module: support
   title_field: title
   numbering: {template: "KB-{seq:5}"}
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: title, type: data, required: true, in_list: true, max_length: 300}
     - {name: category, type: link, to: KbCategory, required: true, link_filters: {is_group: false}, in_list: true, in_filter: true}
@@ -427,16 +440,17 @@
     - {name: views, type: int, default: 0, read_only: true, no_copy: true, label: Views}
   actions:
     - {name: mark_helpful, label: Helpful, permission: read, condition: "doc.status == 'Published'",
-       contract: {effect: transactional_action, completion: "The article's helpful count is one higher",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "The article's helpful count is one higher",
                   returns: {type: object, properties: {helpful_count: {type: integer}}}}}
     - {name: mark_not_helpful, label: Not Helpful, permission: read, condition: "doc.status == 'Published'",
-       contract: {effect: transactional_action, completion: "The article's not-helpful count is one higher",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "The article's not-helpful count is one higher",
                   returns: {type: object, properties: {not_helpful_count: {type: integer}}}}}
     - name: restore_version
       label: Restore a Published Version
       permission: write
       params: [{name: version, label: Version, type: int, required: true, description: "The version's number"}]
       contract:
+        agent: {money: false, destructive: false, decides: false}
         effect: transactional_action
         completion: "The article's title, summary and text are that version's, saved as the caller under the article's own rules; if it is published, this is its newest version. Nothing is removed"
         returns: {type: object, properties: {restored: {type: integer}, version_no: {type: [integer, "null"], description: "The newest version's number after the restore"}}}
@@ -450,6 +464,7 @@
   title_field: customer_name
   numbering: {template: "WC-{YYYY}-{seq:5}", date_field: claim_date}
   search_fields: [serial_no]
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: claim_date, type: date, required: true, default_expr: today, in_list: true}
     - {name: status, type: select, options: [Open, Work In Progress, Closed], required: true, default: Open, in_list: true, in_filter: true}
@@ -470,7 +485,7 @@
     - {name: delivered_before_claim, check: "doc.delivery_date == null || doc.delivery_date <= doc.claim_date", message: "The delivery date is after the claim date"}
   actions:
     - {name: make_maintenance_visit, label: Create Maintenance Visit, permission: write, condition: "doc.status != 'Closed'",
-       contract: {effect: transactional_action, completion: "A draft maintenance visit exists for the claim, committed with this receipt; it is not submitted",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "A draft maintenance visit exists for the claim, committed with this receipt; it is not submitted",
                   returns: {type: object, properties: {entity: {type: string}, id: {type: string, format: uuid, "x-ferrum-link": MaintenanceVisit}, number: {type: [string, "null"]}}}}}
   list: {columns: [number, customer_name, item_name, serial_no, warranty_status, status], sort: claim_date desc}
 
@@ -509,6 +524,7 @@
   title_field: customer_name
   numbering: {template: "MS-{YYYY}-{seq:5}", on: submit, date_field: transaction_date}
   description: "A maintenance contract (AMC): submitting plans the visits; cancelling drops the visits not yet made."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: customer, type: link, to: Customer, required: true, in_filter: true}
     - {name: customer_name, type: data, fetch_from: customer.customer_name, read_only: true, in_list: true}
@@ -520,7 +536,7 @@
   actions:
     - {name: make_visit, label: Create Maintenance Visit, docstatus: [1], permission: read, condition: "doc.status == 'Active'",
        params: [{name: schedule_detail, label: Planned Visit, type: data, description: "The id of the visit-plan row to carry out; the first pending one when empty"}],
-       contract: {effect: transactional_action, completion: "A draft maintenance visit exists for the planned visit named, or the first pending one, committed with this receipt; it is not submitted",
+       contract: {agent: {money: false, destructive: false, decides: false}, effect: transactional_action, completion: "A draft maintenance visit exists for the planned visit named, or the first pending one, committed with this receipt; it is not submitted",
                   returns: {type: object, properties: {entity: {type: string}, id: {type: string, format: uuid, "x-ferrum-link": MaintenanceVisit}, number: {type: [string, "null"]}}}}}
   list: {columns: [number, customer_name, transaction_date, assigned_to, status], sort: transaction_date desc}
 
@@ -541,6 +557,7 @@
   submittable: true
   title_field: customer_name
   numbering: {template: "MV-{YYYY}-{seq:5}", on: submit, date_field: visit_date}
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: customer, type: link, to: Customer, required: true, in_filter: true}
     - {name: customer_name, type: data, fetch_from: customer.customer_name, read_only: true, in_list: true}
