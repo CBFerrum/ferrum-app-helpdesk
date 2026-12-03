@@ -145,8 +145,12 @@ async fn scenario() {
     let lee = user(&k, &admin, tenant, "lee@svc.test", &["Support Manager", "Studio User"]).await;
     let (whole, part) = (board(&k, &lee, id).await, board(&k, &fay, id).await);
     assert_eq!(figure(&whole, "open"), "5", "the manager counts every open ticket, the two team tickets too");
-    assert_eq!(figure(&part, "open"), "1", "the agent scoped to Front line counts that team's one open ticket only");
-    assert_eq!(figure(&part, "missed"), "0", "and none of the missed target is theirs");
+    assert_eq!(
+        figure(&part, "open"),
+        "4",
+        "the agent scoped to Front line counts the three tickets that belong to no team and Front line's one, not Back office's"
+    );
+    assert_eq!(figure(&part, "missed"), "1", "the missed target is of a ticket that belongs to no team, which they read");
     let e = builder::dashboard_read(&k, &outsider, id, &Map::new(), false).await.expect_err("not shared with a Knowledge Base Editor");
     assert_eq!(e.code(), "not_found", "its existence is not disclosed");
 }
