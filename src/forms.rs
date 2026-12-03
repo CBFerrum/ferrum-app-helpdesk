@@ -63,9 +63,9 @@ impl EventSink for ScoreSink {
         if ev.topic != "forms.survey_answered" || ev.payload["subject_entity"] != "Ticket" {
             return Ok(());
         }
-        let field = match ev.payload["metric"].as_str() {
-            Some("NPS") => "hdf_nps",
-            Some("CES") => "hdf_ces",
+        let (field, seen) = match ev.payload["metric"].as_str() {
+            Some("NPS") => ("hdf_nps", "hdf_nps_revision"),
+            Some("CES") => ("hdf_ces", "hdf_ces_revision"),
             _ => return Ok(()),
         };
         let (Some(ticket), Some(score), Some(revision)) = (
@@ -76,7 +76,7 @@ impl EventSink for ScoreSink {
             return Ok(());
         };
         let schema = k.registry.schema(ev.tenant_id).await?;
-        if schema.entity("Ticket").is_none_or(|t| t.field(field).is_none() || t.field("hdf_survey_revision").is_none()) {
+        if schema.entity("Ticket").is_none_or(|t| t.field(field).is_none() || t.field(seen).is_none()) {
             return Ok(());
         }
         let ctx = Ctx::system(ev.tenant_id, schema);
@@ -84,7 +84,7 @@ impl EventSink for ScoreSink {
         // The ticket, its row locked: two revisions arriving together are applied in order of their number. The fields are the
         // connector's, kept as the platform keeps an added field, so the ticket is read through the kernel, not by column.
         let held = match k.get_tx(&ctx, &mut tx, "Ticket", ticket, true).await {
-            Ok(t) => t.get("hdf_survey_revision").and_then(Value::as_i64),
+            Ok(t) => t.get(seen).and_then(Value::as_i64),
             Err(Error::NotFound(_)) => return Ok(()),
             Err(e) => return Err(e),
         };
@@ -93,7 +93,7 @@ impl EventSink for ScoreSink {
         }
         let mut v = Doc::new();
         v.insert(field.into(), json!(score));
-        v.insert("hdf_survey_revision".into(), json!(revision));
+        v.insert(seen.into(), json!(revision));
         k.set_values_tx(&ctx, &mut tx, "Ticket", ticket, v).await?;
         tx.commit().await?;
         Ok(())

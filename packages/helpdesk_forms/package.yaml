@@ -18,4 +18,5 @@ overlays:
     ops:
       - {op: add_field, field: {name: hdf_nps, type: int, label: NPS, read_only: true, no_copy: true, min: 0, max: 10, description: "The customer's likelihood to recommend, 0 to 10, from the survey they answered"}}
       - {op: add_field, field: {name: hdf_ces, type: int, label: CES, read_only: true, no_copy: true, min: 1, max: 7, description: "How easy it was, 1 to 7, from the survey they answered"}}
-      - {op: add_field, field: {name: hdf_survey_revision, type: int, hidden: true, read_only: true, no_copy: true, description: "The revision of the answer the score is from"}}
+      - {op: add_field, field: {name: hdf_nps_revision, type: int, hidden: true, read_only: true, no_copy: true, description: "The revision of the answer the NPS is from"}}
+      - {op: add_field, field: {name: hdf_ces_revision, type: int, hidden: true, read_only: true, no_copy: true, description: "The revision of the answer the CES is from"}}
