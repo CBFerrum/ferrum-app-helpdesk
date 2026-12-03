@@ -90,12 +90,23 @@ async fn scenario() {
         k.update(&admin, "Ticket", t, obj(json!({"status": "Resolved", "resolution_details": "Done"})), None).await.expect("solved");
         let mut tx = k.db.tenant_tx(tenant).await.unwrap();
         sqlx::query("select set_config('ferrum.system', 'on', true)").execute(&mut *tx).await.unwrap();
-        sqlx::query("update e_ticket set satisfaction_rating = $3 where tenant_id = $1 and id = $2").bind(tenant).bind(t).bind(rating).execute(&mut *tx).await.unwrap();
+        sqlx::query("update e_ticket set satisfaction_rating = $3 where tenant_id = $1 and id = $2")
+            .bind(tenant)
+            .bind(t)
+            .bind(rating)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
     }
     let mut tx = k.db.tenant_tx(tenant).await.unwrap();
     sqlx::query("select set_config('ferrum.system', 'on', true)").execute(&mut *tx).await.unwrap();
-    sqlx::query("update e_ticket set response_breached = true where tenant_id = $1 and id = $2").bind(tenant).bind(uid(&missed)).execute(&mut *tx).await.unwrap();
+    sqlx::query("update e_ticket set response_breached = true where tenant_id = $1 and id = $2")
+        .bind(tenant)
+        .bind(uid(&missed))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 
     // A support manager sees the exact figures; an agent too; a person with no role of the dashboard's is not told it exists.
@@ -104,7 +115,7 @@ async fn scenario() {
     let outsider = user(&k, &admin, tenant, "kit@svc.test", &["Knowledge Base Editor", "Studio User"]).await;
     for who in [&manager, &agent] {
         let seen = board(&k, who, id).await;
-        let value = |i: &str| seen[i]["value"].as_str().unwrap_or_default().to_string();
+        let value = |i: &str| seen[i]["value"].as_str().map_or_else(|| seen[i]["value"].to_string(), String::from);
         assert_eq!(value("open"), "3", "open tickets, for {}", who.email);
         assert_eq!(value("missed"), "1", "response targets missed");
         assert_eq!(value("csat").trim_end_matches('0').trim_end_matches('.'), "4.5", "the average rating");
