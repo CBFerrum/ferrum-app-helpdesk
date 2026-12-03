@@ -58,13 +58,13 @@ pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc
 
 /// [`kernel`], with the apps of the connectors named in `connectors` (`helpdesk_telecom`: Telecom, its simulator open;
 /// `helpdesk_forms`: Forms) and those connectors: a connector is left out of a catalog without its app, as the server
-/// leaves a package out whose app it lacks (`helpdesk_mail` is in the catalog with `mail`).
+/// leaves a package out whose app it lacks (`helpdesk_mail` and `helpdesk_phone` are in the catalog with `mail`).
 pub async fn kernel_with(db: Db, mail: bool, connectors: &[&str], extra: Vec<ferrum_meta::Package>) -> Arc<Kernel> {
     let (telecom, forms) = (connectors.contains(&"helpdesk_telecom"), connectors.contains(&"helpdesk_forms"));
     let connector = |n: &str| match n {
         "helpdesk_telecom" => telecom,
         "helpdesk_forms" => forms,
-        "helpdesk_mail" => mail,
+        "helpdesk_mail" | "helpdesk_phone" => mail,
         _ => true,
     };
     let mut packages = ferrum_domain::packages().expect("platform packages");

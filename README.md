@@ -179,6 +179,15 @@ skill and shift, and the same data set holds the customer's contracts, equipment
 - **The customer's next text lands on the ticket.** The platform files a reply on the ticket the answer was sent from;
   Helpdesk adds it to the conversation as the customer's, once, and the ticket reopens as for a mailed reply.
 
+### ☎️ Phone
+
+- **Voicemail and missed calls on Mail's phone.** With the connector Helpdesk and Phone (`helpdesk_phone`, app
+  `helpdesk-phone`) and a Support Line named in Support Settings, an inbound call on that line that ends in voicemail,
+  or rings unanswered (unless Missed Calls Open Tickets is off), opens one ticket: channel Phone, the caller's number,
+  and a link to the call. The recording stays with the call in Mail, under Mail's retention and rights. The call is read
+  through Mail's operation (`comms.phone_call.read`), and the ticket is made once per call however often Mail tells it.
+  Telecom's voicemail (`helpdesk_telecom`) is separate and unchanged.
+
 ### 🎫 Tickets and conversations
 
 - **Ticket** (`TKT-2026-000001`). Subject, description, status (Open, Replied, On Hold, Resolved, Closed), priority

@@ -1,0 +1,17 @@
+package: helpdesk_phone
+version: 0.1.0
+label: Helpdesk and Phone
+description: A voicemail or a missed call on a support line becomes a ticket with the caller's number.
+depends: [helpdesk, comms]
+field_prefix: hdp_
+# What this app asks of Mail's phone (src/phone.rs): the call that ended, read as the system.
+uses:
+  - {capability: comms.phone_call.read, version: ">=0.17.0, <1"}
+overlays:
+  - entity: SupportSettings
+    ops:
+      - {op: add_field, field: {name: hdp_line, type: link, to: PhoneLine, label: Support Line, description: "The phone line whose voicemails and missed calls open tickets. Empty: none do"}}
+      - {op: add_field, field: {name: hdp_missed_calls, type: check, default: true, label: Missed Calls Open Tickets}}
+  - entity: Ticket
+    ops:
+      - {op: add_field, field: {name: hdp_call, type: data, hidden: true, read_only: true, no_copy: true, description: "The phone call this ticket was made from"}}

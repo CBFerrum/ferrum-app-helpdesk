@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+Needs Mail (Comms) with package `comms` 0.17.0 (phone calls) where the Phone connector is on.
+
+- **Voicemail and missed calls on Mail's phone (connector `helpdesk_phone` 0.1.0, app `helpdesk-phone`).** Support Settings gain Support Line and Missed Calls Open Tickets (on by default). An inbound call on that line that ends in voicemail or goes unanswered opens one ticket (channel Phone, the caller's number, a link to the call), through Helpdesk's own operation under the key `phone-call:{call}`. Answered and outgoing calls, calls on other lines, and a workspace without the connector make nothing. Nothing of the recording is copied.
+
 ## 0.26.0
 
 Needs a platform with messages both ways (`ferrum.message.received`, `Kernel::received_message`) and, for a text route, Mail with package `comms` 0.14.0. Package `helpdesk` 0.14.0: Ticket's channel gains Text, and a ticket has Contact's Number (`contact_phone`, found and erased with the person); message template `helpdesk.text_reply`.

@@ -13,6 +13,7 @@ mod macros;
 mod mail;
 mod merge;
 mod outgoing;
+pub mod phone;
 mod replies;
 mod reports;
 mod routing;
@@ -56,6 +57,8 @@ pub fn register(hooks: &mut HookRegistry) {
     hooks.add_event_sink(Arc::new(voicemail::VoicemailSink));
     // A customer's text or chat message the platform filed on a ticket joins its conversation (texts.rs).
     hooks.add_event_sink(Arc::new(texts::TextSink));
+    // A voicemail or a missed call on a support line of Mail's phone opens a ticket where `helpdesk_phone` is installed (phone.rs).
+    hooks.add_event_sink(Arc::new(phone::PhoneSink));
     // A solved ticket's customer is asked for a score by a Forms survey, and the answer is kept on the ticket (forms.rs).
     hooks.add_event_sink(Arc::new(forms::ScoreSink));
     hooks.add_site("helpdesk", Arc::new(site::HelpdeskSite));
@@ -137,6 +140,10 @@ pub const FORMS_CONNECTOR_MANIFEST: &str = include_str!("../connectors/forms/app
 /// Mail's own mail, and mail to a support address becomes a ticket. It ships with Helpdesk.
 pub const MAIL_CONNECTOR_MANIFEST: &str = include_str!("../connectors/mail/app.yaml");
 
+/// The manifest of the connector app with Mail's phone (`connectors/phone/app.yaml`, package `helpdesk_phone`): a voicemail
+/// or a missed call on a support line becomes a ticket. It ships with Helpdesk.
+pub const PHONE_CONNECTOR_MANIFEST: &str = include_str!("../connectors/phone/app.yaml");
+
 /// This app's metadata packages, embedded at build time.
 pub fn packages() -> std::result::Result<Vec<ferrum_meta::Package>, ferrum_meta::MetaError> {
     ferrum_meta::catalog::load_embedded(EMBEDDED)
@@ -161,6 +168,9 @@ mod tests {
         let mail = ferrum_apps::AppManifest::parse(MAIL_CONNECTOR_MANIFEST).expect("connectors/mail/app.yaml");
         assert_eq!(mail.id, "helpdesk-mail");
         assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_mail"), "its package ships in the crate");
+        let phone = ferrum_apps::AppManifest::parse(PHONE_CONNECTOR_MANIFEST).expect("connectors/phone/app.yaml");
+        assert_eq!(phone.id, "helpdesk-phone");
+        assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_phone"), "its package ships in the crate");
         assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_forms"), "its package ships in the crate");
         assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_telecom"), "its package ships in the crate");
     }
