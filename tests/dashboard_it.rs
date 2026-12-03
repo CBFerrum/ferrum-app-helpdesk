@@ -25,11 +25,17 @@ async fn kernel_with_studio() -> Arc<Kernel> {
     let studio: Vec<String> = ferrum_studio::packages().expect("Studio's packages").iter().map(|p| p.name().to_string()).collect();
     let mut packages = ferrum_domain::packages().expect("platform packages");
     packages.extend(ferrum_studio::packages().expect("Studio's packages"));
+    // Helpdesk's roles name ERP's records (a sales order), so ERP's packages are in the catalog, as the rest of this suite has them.
+    packages.extend(ferrum_app_erp::packages().expect("ERP's packages"));
     // The connectors need their apps, which this suite does not run.
     packages.extend(ferrum_app_helpdesk::packages().expect("app packages").into_iter().filter(|p| !matches!(p.name(), "helpdesk_erp" | "helpdesk_telecom")));
     let mut hooks = HookRegistry::default();
     ferrum_domain::register(&mut hooks);
     hooks.app("studio", &studio, ferrum_studio::register).own("studio", &studio);
+    hooks.app("erp", &[], ferrum_app_erp::register);
+    for source in ferrum_app_erp::reports() {
+        ferrum_domain::reports::add_source(source);
+    }
     hooks.app("helpdesk", &[], ferrum_app_helpdesk::register);
     hooks.own("helpdesk", &["helpdesk".to_string()]);
     for source in ferrum_app_helpdesk::reports() {
