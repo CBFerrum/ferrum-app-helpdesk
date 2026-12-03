@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.24.0
+## 0.23.2
 
-Needs a platform with S8 (the `studio:` section of a package) and, to see it, Studio installed. Package `helpdesk` 0.13.1. No database change.
+Needs a platform with S8 (the `studio:` section of a package) and, to see it, Studio installed. Package `helpdesk` 0.13.2. No database change.
 
 - **A service dashboard ships with Helpdesk.** "Helpdesk service" in Studio: open tickets, tickets whose first response missed its target in the last 30 days (a target of none), the average satisfaction rating with a target of 4.5, open tickets by priority, the share of first responses on target in the last 30 days, and tickets created and solved by week for twelve weeks, with a filter by team. Shared with Support Manager and Support Agent; the workspace may change that. Every figure is read with the viewer's own rights on tickets: a person who may not read a field sees no figure made of it, and a person the dashboard is not shared with is not told it exists. Studio draws it; Helpdesk's own pages do not embed it yet (they wait for the kit's dashboard panel).
+
+## 0.23.1
+
+The app now says what an agent's calls are (AG-4). Tickets are marked as leaving the installation (creating or changing one can send a reply). Releasing held mail, accepting or declining a warranty claim, the customer's rating, and the sender settings stay a person's decision; ignoring held mail and merging tickets are destructive. The table `helpdesk_mail_token` is listed as plain. Package `helpdesk` 0.13.1. No code or database change.
 
 ## 0.23.0
 
