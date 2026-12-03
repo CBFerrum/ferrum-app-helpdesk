@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use ferrum_domain::util::{id, s, sys};
 use ferrum_kernel::capability::Invocation;
 use ferrum_kernel::outbox::Event;
-use ferrum_kernel::{Ctx, Doc, EventSink, HookCtx, Kernel, Result};
+use ferrum_kernel::{Ctx, Doc, Error, EventSink, HookCtx, Kernel, Result};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Value, json};
@@ -81,13 +81,13 @@ impl EventSink for ScoreSink {
         }
         let ctx = Ctx::system(ev.tenant_id, schema);
         let mut tx = k.db.tenant_tx(ev.tenant_id).await?;
-        // The ticket's own row, locked: two revisions arriving together are applied in order of their number.
-        let held: Option<Option<i64>> = sqlx::query_scalar("select hdf_survey_revision from e_ticket where tenant_id = $1 and id = $2 for update")
-            .bind(ev.tenant_id)
-            .bind(ticket)
-            .fetch_optional(&mut *tx)
-            .await?;
-        let Some(held) = held else { return Ok(()) };
+        // The ticket, its row locked: two revisions arriving together are applied in order of their number. The fields are the
+        // connector's, kept as the platform keeps an added field, so the ticket is read through the kernel, not by column.
+        let held = match k.get_tx(&ctx, &mut tx, "Ticket", ticket, true).await {
+            Ok(t) => t.get("hdf_survey_revision").and_then(Value::as_i64),
+            Err(Error::NotFound(_)) => return Ok(()),
+            Err(e) => return Err(e),
+        };
         if held.is_some_and(|h| h >= revision) {
             return Ok(());
         }
