@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0
+
+Needs a platform with messages both ways (`ferrum.message.received`, `Kernel::received_message`) and, for a text route, Mail with package `comms` 0.14.0. Package `helpdesk` 0.14.0: Ticket's channel gains Text, and a ticket has Contact's Number (`contact_phone`, found and erased with the person); message template `helpdesk.text_reply`.
+
+- **Text and chat tickets.** A text (or chat) route of Mail's makes a ticket from a customer's first message (README, "Texts and chat", has the route). An agent's public reply on a Text or Chat ticket with a number goes by that channel through the platform's messages, not by mail; a send the platform does not take refuses the reply with its words. The customer's next message, which the platform files on the ticket, joins the conversation as theirs, once however often its event is delivered, and reopens the ticket.
+
 ## 0.25.0
 
 Needs Mail (Comms) with package `comms` 0.14.0 or later (inbound routes) where the Mail connector is on; the connector `helpdesk_mail` must be installed for mail to reach tickets. Helpdesk no longer compiles against Mail.

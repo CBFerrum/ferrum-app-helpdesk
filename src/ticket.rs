@@ -646,7 +646,9 @@ impl DocHook for TicketHook {
             }
             if kind == "Agent" && !b(m, "is_internal") {
                 if emailed.is_none() {
-                    emailed = Some(outgoing::goes_by_email(hc, old.is_some(), contact.as_deref(), &number, &title).await?);
+                    // A text or chat ticket is answered on its channel, not by mail (`outgoing::dispatch`).
+                    let by_text = crate::texts::channel_of(doc).is_some();
+                    emailed = Some(!by_text && outgoing::goes_by_email(hc, old.is_some(), contact.as_deref(), &number, &title).await?);
                 }
                 set(m, "emailed", emailed == Some(true));
             }

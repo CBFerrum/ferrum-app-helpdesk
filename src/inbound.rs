@@ -579,7 +579,8 @@ fn new_copies(ticket: &Doc, copied: &[String], from: &str) -> Option<String> {
     let mut have: Vec<String> = addresses(s(ticket, "cc"));
     let before = have.len();
     for a in copied.iter().map(String::as_str).chain([from]) {
-        if a != contact && !a.is_empty() && !have.iter().any(|h| h == a) {
+        // A number (a text's sender) is no copy of a mail.
+        if a != contact && a.contains('@') && !have.iter().any(|h| h == a) {
             have.push(a.to_string());
         }
     }

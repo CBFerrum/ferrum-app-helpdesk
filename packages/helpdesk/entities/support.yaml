@@ -218,11 +218,12 @@
     - {name: custom_status, type: link, to: TicketStatus, label: Workspace Status, no_copy: true, in_filter: true, index: true, description: "The workspace's own status. Choosing one moves the ticket to its stage; a change of stage that no longer fits takes it off"}
     - {name: priority, type: select, options: [Low, Medium, High, Urgent], required: true, default: Medium, in_list: true, in_filter: true}
     - {name: ticket_type, type: link, to: TicketType, label: Type, in_filter: true}
-    - {name: channel, type: select, options: [Email, Portal, Phone, Chat, Web Form], required: true, default: Email, in_filter: true}
+    - {name: channel, type: select, options: [Email, Portal, Phone, Chat, Text, Web Form], required: true, default: Email, in_filter: true}
     - {name: customer, type: link, to: Customer, in_filter: true}
     - {name: customer_name, type: data, fetch_from: customer.customer_name, read_only: true, in_list: true}
     - {name: contact_name, type: data}
     - {name: contact_email, type: email, description: "Defaults to the customer's email"}
+    - {name: contact_phone, type: phone, label: Contact's Number, description: "The number a text, a chat message or a call came from"}
     - {name: team, type: link, to: SupportTeam, in_list: true, in_filter: true}
     - {name: assigned_to, type: email, in_list: true, in_filter: true, index: true}
     - {name: opened_at, type: datetime, required: true, default_expr: now, in_filter: true, index: true}

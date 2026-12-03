@@ -14,6 +14,7 @@
 
 use ferrum_domain::util::{b, id, rows, s, sys};
 use ferrum_kernel::capability::Invocation;
+use ferrum_kernel::messages;
 use ferrum_kernel::{Ctx, Doc, Error, Filter, HookCtx, Kernel, Result, Tx};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -243,6 +244,10 @@ fn plain(markdown: &str) -> String {
 /// were marked `emailed` when they were checked, to the ticket's contact (and its CC), through Mail when it is
 /// installed. Done in the save's own transaction, so a reply that is refused sends nothing.
 pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Doc]) -> Result<()> {
+    // A text or chat ticket is answered on its channel, by the platform's messages, and not by mail.
+    if let Some((channel, number)) = crate::texts::channel_of(doc) {
+        return by_text(hc, doc, ticket, fresh, channel, &number).await;
+    }
     let Some(to) = s(doc, "contact_email").filter(|_| fresh.iter().any(|m| b(m, "emailed"))) else { return Ok(()) };
     let sctx = sys(hc.ctx);
     let number = s(doc, "number").unwrap_or("Ticket");
@@ -365,6 +370,41 @@ pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Do
                     hc.kernel.queue_mail(hc.tx, hc.ctx.tenant, address, &title, &html).await?;
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+/// The public replies among `fresh` sent to `number` on `channel` (`text`, `chat`) with the template `helpdesk.text_reply`.
+/// A send the platform does not take (the number said STOP, no channel of that kind) refuses the save with its words.
+async fn by_text(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Doc], channel: &str, number: &str) -> Result<()> {
+    let sctx = sys(hc.ctx);
+    let replies: Vec<&Doc> = fresh.iter().filter(|m| s(m, "author_kind") == Some("Agent") && !b(m, "is_internal")).collect();
+    if replies.is_empty() {
+        return Ok(());
+    }
+    let brand = match reply_address(hc, doc).await?.as_ref().and_then(|a| id(a, "brand")) {
+        Some(b) => hc.kernel.get_tx(&sctx, hc.tx, "SupportBrand", b, false).await.ok(),
+        None => None,
+    };
+    let brand_name = brand.as_ref().and_then(|b| s(b, "display_name").or(s(b, "brand_name"))).map(str::to_string);
+    for m in replies {
+        let mut values = serde_json::Map::new();
+        values.insert("body".into(), json!(plain(s(m, "body").unwrap_or_default())));
+        values.insert("brand".into(), json!(brand_name));
+        let message = messages::Message {
+            template: "helpdesk.text_reply".into(),
+            entity: Some("Ticket".into()),
+            record: Some(ticket),
+            to: vec![messages::Recipient::address(number)],
+            channels: vec![channel.into()],
+            values,
+            ..Default::default()
+        };
+        let sent = messages::send(hc.kernel, hc.tx, &sctx, &message).await?;
+        if sent.iter().all(|x| x.state == "skipped") {
+            let why = sent.iter().find_map(|x| x.reason.clone()).unwrap_or_else(|| format!("no {channel} channel takes it"));
+            return Err(Error::invalid(format!("the reply was not sent by {channel}: {why}")));
         }
     }
     Ok(())

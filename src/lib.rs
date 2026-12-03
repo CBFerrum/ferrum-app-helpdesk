@@ -20,6 +20,7 @@ mod site;
 mod split;
 mod survey;
 mod tags;
+pub mod texts;
 mod ticket;
 mod visits;
 pub mod voicemail;
@@ -53,6 +54,8 @@ pub fn register(hooks: &mut HookRegistry) {
         .register("InboundLog", Arc::new(inbound::LogHook));
     // A voicemail Telecom reports becomes a ticket where the connector `helpdesk_telecom` is installed (voicemail.rs).
     hooks.add_event_sink(Arc::new(voicemail::VoicemailSink));
+    // A customer's text or chat message the platform filed on a ticket joins its conversation (texts.rs).
+    hooks.add_event_sink(Arc::new(texts::TextSink));
     // A solved ticket's customer is asked for a score by a Forms survey, and the answer is kept on the ticket (forms.rs).
     hooks.add_event_sink(Arc::new(forms::ScoreSink));
     hooks.add_site("helpdesk", Arc::new(site::HelpdeskSite));

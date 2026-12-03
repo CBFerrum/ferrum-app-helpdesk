@@ -166,6 +166,19 @@ skill and shift, and the same data set holds the customer's contracts, equipment
 - **Files.** A mail's attachments are copied onto the ticket.
 - **CC.** Copies are kept and copied on replies. An internal note never goes to anyone.
 
+### 💬 Texts and chat
+
+- **A text opens a ticket.** A Comms Manager makes Mail's inbound route of the text (or chat) channel, making Tickets:
+  `{channel: Text, target_entity: Ticket, operation: create, mapping: {subject: "=Text message", description:
+  text_content, contact_phone: sender, channel: "=Text", contact_name: sender}}`. A customer's first text then opens a
+  ticket of channel Text with their number (Contact's Number, a personal-data field) and words, and Mail files the
+  message on it. Helpdesk needs no code for it.
+- **The agent answers by text.** A public reply on a ticket of channel Text or Chat with a number goes to that number
+  on that channel through the platform's messages (template `helpdesk.text_reply`, editable in Settings, Messages), not
+  by mail. A number that said STOP, or a workspace with no channel of that kind, refuses the reply with the platform's words.
+- **The customer's next text lands on the ticket.** The platform files a reply on the ticket the answer was sent from;
+  Helpdesk adds it to the conversation as the customer's, once, and the ticket reopens as for a mailed reply.
+
 ### 🎫 Tickets and conversations
 
 - **Ticket** (`TKT-2026-000001`). Subject, description, status (Open, Replied, On Hold, Resolved, Closed), priority
