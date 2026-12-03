@@ -1,5 +1,5 @@
 package: helpdesk
-version: 0.14.0
+version: 0.15.0
 label: Support
 description: Helpdesk tickets with business-hours SLAs, teams with automatic assignment, a knowledge base, warranty claims and maintenance contracts with planned visits.
 # Customers and items are shared with other apps; the links to ERP's invoices and orders come with
@@ -237,6 +237,17 @@ messages:
       en:
         text: {body: "{{ values.body }}"}
         chat: {body: "{{ values.body }}"}
+  - key: helpdesk.request_received
+    label: A request from the public form, acknowledged
+    entity: Ticket
+    category: operational
+    channels: [email]
+    values: [url, brand]
+    languages:
+      en:
+        email:
+          subject: "We have your request [{{ doc.number }}]"
+          body: "<p>Hello{% if doc.contact_name %} {{ doc.contact_name }}{% endif %},</p><p>{% if values.brand %}{{ values.brand }} has{% else %}We have{% endif %} your request <b>{{ doc.number }}</b> ({{ doc.subject }}) and will answer it as soon as we can. You can see where it stands at any time: <a href=\"{{ values.url|safe }}\">Follow your request</a>.</p>"
   - key: helpdesk.survey
     label: Ask the customer to rate the help
     entity: Ticket

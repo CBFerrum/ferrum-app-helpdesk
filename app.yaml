@@ -1,6 +1,6 @@
 id: helpdesk
 name: Helpdesk
-version: 0.27.0
+version: 0.28.0
 publisher: cbferrum
 summary: Tickets that customers email to, on the platform's service targets, routed by skill and shift, with macros, ratings by link, a help centre, warranty claims and maintenance visits
 description: README.md
@@ -27,6 +27,9 @@ contributes:
     # A ticket opens in the ticket view; Helpdesk's other records in its forms and lists.
     - {id: ticket, entity: Ticket, path: "helpdesk/t/{id}", list: helpdesk/, priority: 1}
     - {id: helpdesk, package: helpdesk, path: "helpdesk/e/{entity}/{id}", list: "helpdesk/e/{entity}"}
+  # The page anyone opens to ask for help, without signing in (src/request.rs).
+  shell.public:
+    - {id: request, path: helpdesk/request, title: Ask for Help}
   shell.create:
     - {id: ticket, label: Ticket, path: helpdesk/e/Ticket/new, entity: Ticket}
   # Home's My work: the open tickets assigned to you, due when their SLA wants them resolved.

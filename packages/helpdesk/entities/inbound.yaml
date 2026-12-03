@@ -11,6 +11,7 @@
     - {name: signature, type: markdown, max_length: 2000, description: "Ends each public reply sent under this brand, after the agent's own signature"}
     - {name: header, type: markdown, max_length: 4000, description: "Placed before each public reply sent under this brand, outside the message template's own wording"}
     - {name: footer, type: markdown, max_length: 4000, description: "Placed after each public reply sent under this brand, outside the message template's own wording"}
+    - {name: brand, type: link, to: Brand, label: Look, description: "The workspace brand (logo, colours) the request page and this brand's mails carry"}
   list: {columns: [brand_name, display_name], sort: brand_name asc}
 
 - name: SupportAddress

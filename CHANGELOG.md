@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.0
+
+Needs a platform with the public guard (`Kernel::guard_challenge`, `guard_check`; S4-P5) and the workspace brand (`Brand`, `public_brand`), and the kit's `PublicFrame`. Package `helpdesk` 0.15.0: a support brand has a Look (a workspace brand), and the message template `helpdesk.request_received`.
+
+- **Anyone can ask for help without signing in.** The public page `/helpdesk/request` (`shell.public`) takes a name, an address, a subject and a message behind the platform's guard; a request that passes becomes a ticket of channel Web Form, and the address is mailed a link to follow it (30 days, 100 uses). A filled honeypot is answered alike and makes nothing; a spent, foreign or unsolved challenge and the hourly limits are refused in the guard's words. The typed address matches no customer and puts the ticket in nobody's portal list.
+- **A brand's logo on its replies.** A support brand with a Look shows that brand's logo above the header of each reply.
+
 ## 0.27.0
 
 Needs Mail (Comms) with package `comms` 0.17.0 (phone calls) where the Phone connector is on.

@@ -842,6 +842,7 @@ async fn scenario() {
     helpdesk_alone(&k).await;
     connect_erp(&k).await;
     portal(&k).await;
+    helpdesk_portal_two_customers(&k).await;
     replies_and_files(&k).await;
     not_theirs(&k).await;
     without_the_connector(&k).await;
@@ -1096,6 +1097,55 @@ async fn call_raw(k: &Kernel, who: &Ctx, path: &str) -> Result<ferrum_kernel::Si
         client_ip: "203.0.113.9".into(),
     };
     site.handle(k, req).await
+}
+
+/// A call to Helpdesk's public endpoints of workspace `tenant`, with no session.
+async fn public(k: &Kernel, tenant: Uuid, method: &str, path: &str, body: Value) -> Result<Value> {
+    let site = k.hooks.site("helpdesk").expect("helpdesk's endpoints").clone();
+    let req = ferrum_kernel::SiteRequest {
+        tenant,
+        user: None,
+        method: method.into(),
+        path: format!("/{path}"),
+        query: Default::default(),
+        headers: Default::default(),
+        body: if body.is_null() { vec![] } else { body.to_string().into_bytes() },
+        client_ip: "198.51.100.7".into(),
+    };
+    let r = site.handle(k, req).await?;
+    Ok(serde_json::from_slice(&r.body).unwrap_or(Value::Null))
+}
+
+/// Two portal customers each list only their own tickets, also after one of them used the sign-in-free request form with
+/// the other's address: a typed address gives nobody a ticket in their portal list (A11 D5).
+async fn helpdesk_portal_two_customers(k: &Arc<Kernel>) {
+    let session = k.login("desk", "admin@desk.test", PASSWORD).await.expect("login");
+    let tenant = session.tenant;
+    let t = T { k: k.clone(), ctx: k.load_ctx(tenant, session.user, Some(session.token_version), "it".into()).await.expect("ctx") };
+    let mut people = Vec::new();
+    for who in ["ana@two.test", "ben@two.test"] {
+        let id = k.create_user(&t.ctx, who, who, None, &[], false).await.unwrap();
+        k.set_user_kind(&t.ctx, id, "portal").await.unwrap();
+        let person = k.load_ctx(tenant, id, None, "it".into()).await.unwrap();
+        let raised = call(k, Some(&person), "POST", "portal/tickets", json!({"subject": format!("{who}'s own"), "description": "Mine."})).await.unwrap();
+        people.push((person, vid(&raised)));
+    }
+    // Ana asks through the request form, typing Ben's address.
+    let page = public(k, tenant, "GET", "request", Value::Null).await.expect("the page");
+    let token = page["token"].as_str().unwrap().to_string();
+    let bits = page["bits"].as_u64().unwrap() as u32;
+    let nonce = (0u64..).map(|n| n.to_string()).find(|n| ferrum_kernel::guard::work_done(&token, n, bits)).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(ferrum_kernel::guard::MIN_SECS as u64 * 1000 + 300)).await;
+    let body = json!({"name": "Ana", "email": "ben@two.test", "subject": "In Ben's name", "message": "Typed.", "website": "", "token": token, "nonce": nonce});
+    assert_eq!(public(k, tenant, "POST", "requests", body).await.expect("taken"), json!({"received": true}));
+    let typed = t.find_one("Ticket", json!({"subject": "In Ben's name"})).await;
+    assert_eq!(typed["contact_email"], json!("ben@two.test"));
+    for (person, own) in &people {
+        let listed = call(k, Some(person), "GET", "portal/tickets", Value::Null).await.unwrap();
+        let ids: Vec<Uuid> = listed["tickets"].as_array().unwrap().iter().map(vid).collect();
+        assert_eq!(ids, vec![*own], "{} lists only their own ticket", person.email);
+        assert!(call(k, Some(person), "GET", &format!("portal/tickets/{}", uid(&typed)), Value::Null).await.is_err(), "nor opens the typed one");
+    }
 }
 
 /// What a file belongs to: (entity, record).

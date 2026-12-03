@@ -267,6 +267,10 @@ pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Do
         None => None,
     };
     let brand_name = brand.as_ref().and_then(|b| s(b, "display_name").or(s(b, "brand_name"))).map(str::to_string);
+    let logo = match brand.as_ref() {
+        Some(b) => brand_logo(hc.kernel, hc.ctx.tenant, b).await?,
+        None => None,
+    };
     let account = match address.as_ref() {
         Some(a) => mail_account(hc.kernel, &sctx, hc.tx, a).await.and_then(|d| id(&d, "id")),
         None => None,
@@ -318,9 +322,15 @@ pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Do
                 (subject(number, token, subject_line), format!("{}{}", markdown_html(body), signature.clone().unwrap_or_default()))
             }
         };
-        // What the brand puts before and after the reply, outside whatever the template says.
+        // What the brand puts before and after the reply, outside whatever the template says; above it, the logo of the
+        // workspace brand it names.
         let html = match &brand {
-            Some(b) => format!("{}{html}{}", s(b, "header").map(markdown_html).unwrap_or_default(), s(b, "footer").map(markdown_html).unwrap_or_default()),
+            Some(b) => format!(
+                "{}{}{html}{}",
+                logo.as_deref().unwrap_or_default(),
+                s(b, "header").map(markdown_html).unwrap_or_default(),
+                s(b, "footer").map(markdown_html).unwrap_or_default()
+            ),
             None => html,
         };
         if via_mail {
@@ -408,6 +418,15 @@ async fn by_text(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Doc], c
         }
     }
     Ok(())
+}
+
+/// The logo of the workspace brand a support brand names (its `brand`), as the top of a reply: an image at the
+/// platform's brand address on the workspace's own host. None without one (or without a host to point to).
+async fn brand_logo(k: &Kernel, tenant: Uuid, brand: &Doc) -> Result<Option<String>> {
+    let Some(shown) = crate::request::look(k, tenant, brand).await? else { return Ok(None) };
+    let (Some(href), Some(base)) = (shown["logo"].as_str(), link_base(k, tenant).await) else { return Ok(None) };
+    let name = escape(shown["name"].as_str().unwrap_or_default());
+    Ok(Some(format!("<p style=\"margin:0 0 12px\"><img src=\"{}{}\" alt=\"{name}\" style=\"max-height:48px;max-width:240px\"></p>", base, escape(href))))
 }
 
 /// The Mail account replies from a support address go out through: the one it names. None when it names none (or one

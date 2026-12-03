@@ -296,3 +296,13 @@ pub async fn call(k: &Kernel, who: Option<&Ctx>, tenant: Uuid, method: &str, pat
     let r = site.handle(k, req).await?;
     Ok(serde_json::from_slice(&r.body).unwrap_or(Value::Null))
 }
+
+/// A nonce that solves the guard's challenge `token` at `bits` (what the page's `ferrumGuard.solve` does).
+pub fn solve(token: &str, bits: u8) -> String {
+    (0u64..).map(|n| n.to_string()).find(|n| ferrum_kernel::guard::work_done(token, n, bits.into())).unwrap()
+}
+
+/// The guard refuses a page sent sooner than this after its challenge was given (`guard::MIN_SECS`).
+pub async fn wait_out_the_guard() {
+    tokio::time::sleep(std::time::Duration::from_millis(ferrum_kernel::guard::MIN_SECS as u64 * 1000 + 300)).await;
+}

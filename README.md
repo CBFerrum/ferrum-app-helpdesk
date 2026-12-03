@@ -333,6 +333,12 @@ skill and shift, and the same data set holds the customer's contracts, equipment
 
 - **Your tickets.** Signed-in customers see the tickets raised from their address, each one's public conversation
   (agents' notes never appear), reply, raise a new ticket, and rate once a ticket is resolved. Files can be attached.
+- **Sign-in-free request form.** Anyone asks for help at `/helpdesk/request` (add `?brand=` a brand's name to draw it in
+  that brand's look and file it under that brand's first support address), with no account: name, email, subject and
+  message. The platform's guard keeps robots out (a proof of work the page solves, a hidden field, five requests an
+  address and thirty a network an hour). The ticket (channel Web Form) is acknowledged by mail (template
+  `helpdesk.request_received`) with a link that shows its number, subject and status for 30 days. The typed address is
+  not proof of who it is: it matches no customer, and the ticket is in no portal person's list.
 - **My work.** Agents see the open tickets assigned to them on Home, due when their resolution is due.
 
 ### 🛡️ Warranty claims and maintenance
@@ -524,7 +530,7 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 | Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | No per-agent subscription | ✅ | ❌ | ❌ | ❌ | ❌ | 🟡⁷ |
 
-¹ Signed-in customers raise tickets, reply, follow and rate them, and read articles. There is no sign-in-free web form yet.
+¹ Signed-in customers raise tickets, reply, follow and rate them, and read articles; anyone may ask through the sign-in-free request form and follow it by a mailed link.
 ² A trigger is the platform's automation on the ticket: its condition reads `doc.last_customer_message` (the customer's latest words) and it can apply a macro through the gate.
 ³ Escalation fires on At Risk, Breached or any condition on the ticket, and can assign, move a team, raise priority or notify an address; its updated event says what changed, so an automation can do the rest.
 ⁴ A second agent saving over the first is told and loses nothing, but nobody sees who is viewing.

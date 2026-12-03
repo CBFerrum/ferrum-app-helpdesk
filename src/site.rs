@@ -1,4 +1,5 @@
-//! Helpdesk's endpoints for signed-in people (`/api/app/helpdesk/…`): the portal's "Your tickets"
+//! Helpdesk's endpoints (`/api/app/helpdesk/…`): the sign-in-free request form's two (`request.rs`), and for signed-in
+//! people the portal's "Your tickets"
 //! (Ferrum docs/plan/apps-ui.md §9.1) for whoever raised them, and the open tickets assigned to an
 //! agent for Home's My work. Portal people hold no roles: their tickets are the ones raised from
 //! the address they signed in with, and what they change runs as the system after these checks.
@@ -21,8 +22,19 @@ pub struct HelpdeskSite;
 #[async_trait]
 impl Site for HelpdeskSite {
     async fn handle(&self, k: &Kernel, req: SiteRequest) -> Result<SiteResponse> {
-        let user = req.user.as_ref().ok_or_else(|| Error::Unauthorized("sign in first".into()))?;
         let segs: Vec<&str> = req.path.split('/').filter(|p| !p.is_empty()).collect();
+        // The sign-in-free request form (request.rs): no session needed.
+        let public = match (req.method.as_str(), segs.as_slice()) {
+            ("GET", ["request"]) => Some((200, crate::request::page(k, &req).await?)),
+            ("POST", ["requests"]) => Some((201, crate::request::take(k, &req, &body(&req)?).await?)),
+            _ => None,
+        };
+        if let Some((status, out)) = public {
+            let mut r = SiteResponse::json(status, &out);
+            r.headers.push(("cache-control".into(), "no-store".into()));
+            return Ok(r);
+        }
+        let user = req.user.as_ref().ok_or_else(|| Error::Unauthorized("sign in first".into()))?;
         let (status, out) = match (req.method.as_str(), segs.as_slice()) {
             ("GET", ["work"]) => (200, work(k, user).await?),
             ("GET", ["portal", "tickets"]) => (200, mine(k, user, query(&req, "cursor")).await?),
@@ -118,7 +130,8 @@ async fn own(k: &Kernel, sctx: &Ctx, tx: &mut Tx, user: &Ctx, ticket: Uuid, lock
         Err(Error::NotFound(_)) => return Err(Error::NotFound("ticket".into())),
         Err(e) => return Err(e),
     };
-    if s(&t, "contact_email") != Some(user.email.to_lowercase().as_str()) || user.email.is_empty() {
+    // A ticket of the sign-in-free form carries an address anyone could type: it is nobody's in the portal (A11 D5).
+    if s(&t, "contact_email") != Some(user.email.to_lowercase().as_str()) || user.email.is_empty() || s(&t, "channel") == Some("Web Form") {
         return Err(Error::NotFound("ticket".into()));
     }
     Ok(t)
@@ -130,7 +143,8 @@ async fn mine(k: &Kernel, user: &Ctx, cursor: Option<&str>) -> Result<Value> {
         return Ok(json!({"tickets": [], "next_cursor": null}));
     }
     let q = ListQuery {
-        filters: vec![Filter::eq("contact_email", user.email.to_lowercase())],
+        // Not a ticket of the sign-in-free form: its address is typed, not proven (A11 D5).
+        filters: vec![Filter::eq("contact_email", user.email.to_lowercase()), Filter { field: "channel".into(), op: Op::Ne, value: json!("Web Form") }],
         sort: Some("opened_at desc".into()),
         limit: Some(20),
         cursor: cursor.map(str::to_string),

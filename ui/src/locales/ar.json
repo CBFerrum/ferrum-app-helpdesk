@@ -297,5 +297,14 @@
   "Install Telecom and the Helpdesk and Telecom connector to turn a caller's voicemail into a ticket with its recording.": "ثبّت Telecom وموصل Helpdesk وTelecom لتحويل رسالة المتصل الصوتية إلى تذكرة مع تسجيلها.",
   "Voicemail number": "رقم البريد الصوتي",
   "A recording left on a call to this number opens a ticket with the recording on it. Give the number a script that greets and records, in Telecom. Empty: no ticket is made from a call.": "التسجيل المتروك في مكالمة إلى هذا الرقم يفتح تذكرة عليها التسجيل. أعطِ الرقم في Telecom نصًا يرحّب ويسجّل. فارغ: لا تُنشأ تذكرة من أي مكالمة.",
-  "Calls to your support number, answered by a script, become tickets.": "المكالمات إلى رقم الدعم لديك، التي يجيب عنها نص، تصبح تذاكر."
+  "Calls to your support number, answered by a script, become tickets.": "المكالمات إلى رقم الدعم لديك، التي يجيب عنها نص، تصبح تذاكر.",
+  "Ask for help": "اطلب المساعدة",
+  "Name": "الاسم",
+  "Email": "البريد الإلكتروني",
+  "Message": "الرسالة",
+  "Reload": "إعادة التحميل",
+  "Thank you. We have sent a link to {email} to follow your request.": "شكرًا لك. أرسلنا رابطًا إلى {email} لمتابعة طلبك.",
+  "This page is out of date. Reload it and send again.": "هذه الصفحة قديمة. أعد تحميلها وأرسل مرة أخرى.",
+  "Too many requests from here. Try again in an hour.": "طلبات كثيرة جدًا من هنا. حاول مرة أخرى بعد ساعة.",
+  "Your request cannot be taken right now. Try again later.": "لا يمكن استلام طلبك الآن. حاول مرة أخرى لاحقًا."
 }

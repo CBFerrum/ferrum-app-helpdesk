@@ -64,6 +64,13 @@ const portalRoutes = [
 ];
 
 const agentRoutes = [
+  // The sign-in-free request form: anyone, no sign-in, in the workspace's public frame (Request.tsx).
+  {
+    path: "request",
+    element: <Started />,
+    errorElement: <RouteError />,
+    children: [{ index: true, lazy: () => import("./Request").then((m) => ({ Component: m.RequestPage })) }],
+  },
   {
     path: "/",
     element: (
