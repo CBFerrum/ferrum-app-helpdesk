@@ -92,7 +92,7 @@ async fn fresh_kernel() -> Arc<Kernel> {
     ferrum_kernel::vault::open(&db, opener, false).await.expect("the vault");
     let mut packages = ferrum_domain::packages().expect("platform packages");
     packages.extend(ferrum_app_erp::packages().expect("ERP's packages"));
-    packages.extend(ferrum_app_helpdesk::packages().expect("app packages").into_iter().filter(|p| !matches!(p.name(), "helpdesk_telecom" | "helpdesk_forms")));
+    packages.extend(ferrum_app_helpdesk::packages().expect("app packages").into_iter().filter(|p| !matches!(p.name(), "helpdesk_telecom" | "helpdesk_forms" | "helpdesk_mail")));
     packages.push(ferrum_meta::catalog::load_package_files(&[("package.yaml".to_string(), COMMERCE.to_string())].into()).expect("Commerce's mark"));
     let catalog = Catalog::from_packages(packages).expect("catalog");
     let mut hooks = HookRegistry::default();
@@ -109,7 +109,7 @@ async fn fresh_kernel() -> Arc<Kernel> {
         .unwrap()
         .iter()
         .map(|p| p.name().to_string())
-        .filter(|n| !matches!(n.as_str(), "helpdesk_telecom" | "helpdesk_forms"))
+        .filter(|n| !matches!(n.as_str(), "helpdesk_telecom" | "helpdesk_forms" | "helpdesk_mail"))
         .collect();
     hooks.own("helpdesk", &helpdesk_packages);
     for source in ferrum_app_helpdesk::reports() {

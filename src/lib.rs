@@ -132,6 +132,10 @@ pub const TELECOM_CONNECTOR_MANIFEST: &str = include_str!("../connectors/telecom
 /// customer is asked for an NPS or CES score. It ships with Helpdesk.
 pub const FORMS_CONNECTOR_MANIFEST: &str = include_str!("../connectors/forms/app.yaml");
 
+/// The manifest of the connector app with Mail (`connectors/mail/app.yaml`, package `helpdesk_mail`): replies go out as
+/// Mail's own mail, and mail to a support address becomes a ticket. It ships with Helpdesk.
+pub const MAIL_CONNECTOR_MANIFEST: &str = include_str!("../connectors/mail/app.yaml");
+
 /// This app's metadata packages, embedded at build time.
 pub fn packages() -> std::result::Result<Vec<ferrum_meta::Package>, ferrum_meta::MetaError> {
     ferrum_meta::catalog::load_embedded(EMBEDDED)
@@ -153,6 +157,9 @@ mod tests {
         assert_eq!(m.id, "helpdesk-telecom");
         let f = ferrum_apps::AppManifest::parse(FORMS_CONNECTOR_MANIFEST).expect("connectors/forms/app.yaml");
         assert_eq!(f.id, "helpdesk-forms");
+        let mail = ferrum_apps::AppManifest::parse(MAIL_CONNECTOR_MANIFEST).expect("connectors/mail/app.yaml");
+        assert_eq!(mail.id, "helpdesk-mail");
+        assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_mail"), "its package ships in the crate");
         assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_forms"), "its package ships in the crate");
         assert!(packages().expect("packages").iter().any(|p| p.manifest.package == "helpdesk_telecom"), "its package ships in the crate");
     }

@@ -1,0 +1,16 @@
+# Helpdesk's connector with Mail: replies go out as Mail's own mail, and mail to a support address becomes a ticket.
+# Offered where both apps are installed; ships with Helpdesk.
+id: helpdesk-mail
+name: Helpdesk and Mail
+version: 0.1.0
+publisher: cbferrum
+summary: Send replies through Mail and turn mail to a support address into tickets
+categories: [support]
+license: AGPL-3.0-only
+homepage: https://github.com/CBFerrum/ferrum-app-helpdesk
+support: https://github.com/CBFerrum/ferrum-app-helpdesk/issues
+runtime: native
+platform: ">=0.4.0, <0.5"
+requires: {helpdesk: ">=0.25", comms: ">=0.36"}
+packages: [helpdesk_mail]
+uninstall: ask

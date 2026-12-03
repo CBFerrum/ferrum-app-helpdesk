@@ -58,12 +58,13 @@ pub async fn kernel(db: Db, mail: bool, extra: Vec<ferrum_meta::Package>) -> Arc
 
 /// [`kernel`], with the apps of the connectors named in `connectors` (`helpdesk_telecom`: Telecom, its simulator open;
 /// `helpdesk_forms`: Forms) and those connectors: a connector is left out of a catalog without its app, as the server
-/// leaves a package out whose app it lacks.
+/// leaves a package out whose app it lacks (`helpdesk_mail` is in the catalog with `mail`).
 pub async fn kernel_with(db: Db, mail: bool, connectors: &[&str], extra: Vec<ferrum_meta::Package>) -> Arc<Kernel> {
     let (telecom, forms) = (connectors.contains(&"helpdesk_telecom"), connectors.contains(&"helpdesk_forms"));
     let connector = |n: &str| match n {
         "helpdesk_telecom" => telecom,
         "helpdesk_forms" => forms,
+        "helpdesk_mail" => mail,
         _ => true,
     };
     let mut packages = ferrum_domain::packages().expect("platform packages");
@@ -107,7 +108,7 @@ pub async fn kernel_with(db: Db, mail: bool, connectors: &[&str], extra: Vec<fer
     Kernel::boot(db, catalog, hooks, settings, Some(Arc::new(Captured))).await.expect("boot")
 }
 
-/// A kernel on a reset database and a workspace `slug` with Helpdesk (and, with `mail`, the Mail stand-in).
+/// A kernel on a reset database and a workspace `slug` with Helpdesk (and, with `mail`, Mail and the connector `helpdesk_mail`).
 pub async fn boot(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>) -> Env {
     boot_with(slug, mail, extra, &[]).await
 }
@@ -125,7 +126,11 @@ pub async fn boot_with(slug: &str, mail: bool, extra: Vec<ferrum_meta::Package>,
     let mut packages = vec!["helpdesk".to_string()];
     packages.extend(install.iter().map(|p| p.to_string()));
     if mail {
+        // With Mail, its connector: replies go out as Mail's own mail and support mail comes in through its routes.
         packages.push("comms".into());
+        if !install.contains(&"helpdesk_mail") {
+            packages.push("helpdesk_mail".into());
+        }
     }
     let tenant = k
         .create_tenant(NewTenant {

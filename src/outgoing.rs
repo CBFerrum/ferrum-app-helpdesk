@@ -1,17 +1,19 @@
 //! A reply on its way to the customer: the email it becomes, and the files it carries.
 //!
-//! Where the Mail app is installed the reply goes through `ferrum_app_comms::outbound::send`, on the ticket: with
-//! In-Reply-To and References from the conversation's own message ids, the ticket's CC, and a Reply-To that is the
-//! support address with the ticket's secret in it (`support+<secret>@acme.test`), so the customer's answer is matched
-//! to the ticket by the headers it carries, then by the address it was written to. The Message-ID Mail gave the
-//! message is kept on the conversation row. Without Mail it goes through the platform's mail
-//! (`Kernel::queue_mail`), one HTML message to each address with no threading headers. Either way the subject
-//! carries the ticket's number and secret (`[TKT-2026-000123/…]`), the last thing an answer is matched by when
-//! nothing else does, and the wording around the agent's words is the message template `helpdesk.reply`, which
-//! the workspace edits. Files are the platform's stored files: an agent uploads one (`POST /api/files`), then
-//! names it in the message, and the platform attaches it to the ticket (`Kernel::attach_files_tx`).
+//! Where the connector `helpdesk_mail` is installed (with Mail) the reply is Mail's own operation,
+//! `comms.communication.create`, asked through the platform's gate (`uses` in the connector, `Kernel::call_tx`) under the
+//! key `ticket-mail:{ticket}:{comment}`, so a save run again sends no second mail: with In-Reply-To and References from the
+//! conversation's own message ids, the ticket's CC, and a Reply-To that is the support address with the ticket's secret in
+//! it (`support+<secret>@acme.test`), so the customer's answer is matched to the ticket by the headers it carries, then by
+//! the address it was written to. The Message-ID Mail gave the message is kept on the conversation row. Without the
+//! connector it goes through the platform's mail (`Kernel::queue_mail`), one HTML message to each address with no
+//! threading headers. Either way the subject carries the ticket's number and secret (`[TKT-2026-000123/…]`), the last
+//! thing an answer is matched by when nothing else does, and the wording around the agent's words is the message template
+//! `helpdesk.reply`, which the workspace edits. Files are the platform's stored files: an agent uploads one
+//! (`POST /api/files`), then names it in the message, and the platform attaches it to the ticket (`Kernel::attach_files_tx`).
 
 use ferrum_domain::util::{b, id, rows, s, sys};
+use ferrum_kernel::capability::Invocation;
 use ferrum_kernel::{Ctx, Doc, Error, Filter, HookCtx, Kernel, Result, Tx};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -19,6 +21,15 @@ use uuid::Uuid;
 /// Most files one message carries, and their size together: what one queued email can attach.
 pub const MAX_FILES: usize = 10;
 pub const MAX_BYTES: i64 = 20 << 20;
+
+/// Mail's operation a reply is sent through.
+const SEND: &str = "comms.communication.create";
+
+/// Whether replies go through Mail: the connector `helpdesk_mail` is installed (and Mail with it). Otherwise the
+/// platform's mailer, as without Mail.
+pub(crate) fn via_mail(ctx: &Ctx) -> bool {
+    ctx.schema.packages.iter().any(|p| p == "helpdesk_mail") && ctx.schema.entity("Communication").is_some()
+}
 
 /// The longest subject the platform's mail takes.
 const MAX_SUBJECT: usize = 300;
@@ -236,7 +247,7 @@ pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Do
     let sctx = sys(hc.ctx);
     let number = s(doc, "number").unwrap_or("Ticket");
     let link = link_base(hc.kernel, hc.ctx.tenant).await.map(|base| format!("{base}/open/Ticket/{ticket}"));
-    let via_mail = hc.ctx.schema.entity("Communication").is_some();
+    let via_mail = via_mail(hc.ctx);
     let can_attach = via_mail || hc.kernel.mailer.as_ref().is_some_and(|m| m.can_attach());
     // Never to a support address itself: that would answer ourselves.
     let own: Vec<String> =
@@ -308,33 +319,38 @@ pub async fn dispatch(hc: &mut HookCtx<'_>, doc: &Doc, ticket: Uuid, fresh: &[Do
             None => html,
         };
         if via_mail {
-            let message = ferrum_app_comms::outbound::Message {
-                to: vec![to.to_string()],
-                cc: copies.clone(),
-                subject: title,
-                html,
-                text: Some(plain(body)),
-                reference: Some(("Ticket".into(), ticket)),
-                account,
-                reply_to: reply_mailbox.clone(),
-                in_reply_to: in_reply_to.clone(),
-                references: references.clone(),
-                attachments: Some(m.get("attachments").cloned().unwrap_or_else(|| json!([]))),
-                ..Default::default()
-            };
-            // A name Mail will not take in a Reply-To (the checks are Mail's) is left off, the address stays.
-            let sent = match ferrum_app_comms::outbound::send(hc.kernel, &sctx, hc.tx, &message).await {
+            // The row's id, or for a row the platform has not given one yet, its place in the conversation (1-based).
+            let comment = id(m, "id").map(|i| i.to_string()).unwrap_or_else(|| {
+                rows(doc, "conversation").iter().position(|r| r == m).map_or(0, |p| p + 1).to_string()
+            });
+            let key = format!("ticket-mail:{ticket}:{comment}");
+            let mut values = json!({"channel": "Email", "direction": "Sent", "subject": title, "content": html, "text_content": plain(body),
+                "recipients": to, "cc": if copies.is_empty() { Value::Null } else { json!(copies.join(", ")) },
+                "email_account": account.map(|a| a.to_string()), "reference_entity": "Ticket", "reference_id": ticket.to_string(),
+                "reply_to_address": reply_mailbox, "in_reply_to": in_reply_to,
+                "mail_references": if references.is_empty() { Value::Null } else { json!(references.join(" ")) },
+                "attachments": m.get("attachments").filter(|a| !a.is_null()).cloned().unwrap_or_else(|| json!([])), "seen": true});
+            let ask = Invocation::new(SEND, json!({"values": values})).key(key.clone());
+            let sent = match hc.kernel.call_tx(&crate::keys::handle()?, &sctx, hc.tx, &ask).await {
+                // A name Mail will not take in a Reply-To (the checks are Mail's) is left off, the address stays.
                 Err(Error::Invalid(_) | Error::Validation(_)) if reply_mailbox != reply_to => {
-                    ferrum_app_comms::outbound::send(hc.kernel, &sctx, hc.tx, &ferrum_app_comms::outbound::Message { reply_to: reply_to.clone(), ..message })
-                        .await?
+                    values["reply_to_address"] = json!(reply_to);
+                    let plain_ask = Invocation::new(SEND, json!({"values": values})).key(format!("{key}:plain"));
+                    hc.kernel.call_tx(&crate::keys::handle()?, &sctx, hc.tx, &plain_ask).await
                 }
-                other => other?,
+                other => other,
             };
-            // The Message-ID Mail gave it, so the customer's answer is found by it.
+            let sent = match sent {
+                Ok(receipt) => receipt.result,
+                // The key was used with other words: this reply's mail exists already.
+                Err(Error::Refused { code: "input_changed", .. }) => continue,
+                Err(e) => return Err(e),
+            };
+            // The Message-ID Mail gave it, so the customer's answer is found by it. (A repeated receipt carries the same two.)
             if let Some(row) = id(m, "id") {
                 sqlx::query("update e_ticket__conversation set message_id = $1, communication = $2 where tenant_id = $3 and id = $4")
-                    .bind(&sent.message_id)
-                    .bind(sent.communication.to_string())
+                    .bind(sent.get("message_id").and_then(Value::as_str))
+                    .bind(sent.get("id").and_then(Value::as_str))
                     .bind(hc.ctx.tenant)
                     .bind(row)
                     .execute(&mut **hc.tx)
@@ -401,7 +417,7 @@ async fn reply_address(hc: &mut HookCtx<'_>, doc: &Doc) -> Result<Option<Doc>> {
 fn threading(doc: &Doc) -> (Option<String>, Vec<String>) {
     let ids: Vec<(bool, String)> = rows(doc, "conversation")
         .iter()
-        .filter_map(|m| Some((s(m, "author_kind") == Some("Customer"), ferrum_app_comms::outbound::message_id(s(m, "message_id")?).ok()?)))
+        .filter_map(|m| Some((s(m, "author_kind") == Some("Customer"), message_id(s(m, "message_id")?)?)))
         .collect();
     let latest = ids.iter().rev().find(|(customer, _)| *customer).or(ids.last()).map(|(_, m)| m.clone());
     let mut chain: Vec<String> = Vec::new();
@@ -413,11 +429,24 @@ fn threading(doc: &Doc) -> (Option<String>, Vec<String>) {
     (latest, chain.split_off(skip))
 }
 
+/// A message id as a header carries it, bare: one pair of angle brackets taken off, then `local@domain` with each part 1
+/// to 200 characters, `local` of ASCII letters, digits and the address specials, `domain` of letters, digits and `.-[]:`.
+/// Anything else (a space, a line break, header text) is no id.
+fn message_id(v: &str) -> Option<String> {
+    let v = v.trim();
+    let v = v.strip_prefix('<').and_then(|x| x.strip_suffix('>')).unwrap_or(v);
+    let (local, domain) = v.split_once('@')?;
+    let fits = |p: &str| (1..=200).contains(&p.len());
+    let local_ok = local.bytes().all(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+/=?^_`{|}~.-".contains(&c));
+    let domain_ok = domain.bytes().all(|c| c.is_ascii_alphanumeric() || b".-[]:".contains(&c));
+    (fits(local) && fits(domain) && local_ok && domain_ok).then(|| v.to_string())
+}
+
 /// Whether a new public reply goes out by email: the ticket has a contact address, the server has a
 /// mailer (or Mail is installed), the platform's mail accepts the address, and nothing restricts writing to it.
 /// If not, the reply is still in the conversation, and in the portal.
 pub async fn goes_by_email(hc: &mut HookCtx<'_>, existing: bool, contact: Option<&str>, number: &str, title: &str) -> Result<bool> {
-    let Some(to) = contact.filter(|_| existing && (hc.kernel.mailer.is_some() || hc.ctx.schema.entity("Communication").is_some())) else { return Ok(false) };
+    let Some(to) = contact.filter(|_| existing && (hc.kernel.mailer.is_some() || via_mail(hc.ctx))) else { return Ok(false) };
     if ferrum_kernel::outbox::check_mail(to, &subject(number, "x", title)).is_err() {
         return Ok(false);
     }
@@ -490,6 +519,17 @@ mod tests {
         assert_eq!(mailbox(Some("Acme, \"Inc\" <x@y.test>"), "s@acme.test"), "Acme Inc xy.test <s@acme.test>", "nothing that ends a name or a header");
         assert_eq!(mailbox(Some("\r\n"), "s@acme.test"), "s@acme.test");
         assert_eq!(mailbox(None, "s@acme.test"), "s@acme.test");
+    }
+
+    #[test]
+    fn message_ids_are_ids_and_never_header_text() {
+        assert_eq!(message_id("<a@b.test>").as_deref(), Some("a@b.test"));
+        assert_eq!(message_id(" a@b.test ").as_deref(), Some("a@b.test"));
+        assert_eq!(message_id("a b@c"), None, "a space");
+        assert_eq!(message_id("x"), None, "no @");
+        assert_eq!(message_id("a@b.test\r\nBcc: x@y.test"), None, "a line break and header text");
+        assert_eq!(message_id(&format!("{}@b.test", "a".repeat(201))), None, "past 200");
+        assert_eq!(message_id("@b.test"), None);
     }
 
     #[test]

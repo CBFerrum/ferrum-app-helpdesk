@@ -155,8 +155,9 @@ skill and shift, and the same data set holds the customer's contracts, equipment
 - **Inbound Mail Log.** What became of each mail: ticket created, added to ticket, held, ignored or failed, and why.
   Staff open a ticket from held mail or discard it. The text of held mail is readable only by roles given the
   held-mail field group. The log is kept 90 days by default and erased with the sender.
-- **Replies that go back out.** Through Mail with a Reply-To that routes back, In-Reply-To and References from the
-  conversation, the copies on the ticket, and the support address's account. Without Mail, through the platform's mail.
+- **Replies that go back out.** Where the Mail connector (`helpdesk_mail`) is installed, through Mail's own operation
+  (`comms.communication.create`, once per reply) with a Reply-To that routes back, In-Reply-To and References from the
+  conversation, the copies on the ticket, and the support address's account. Without it, through the platform's mail.
 - **Brands.** A name the customer sees, a display name, a signature, a header and a footer around the reply, set per
   support address. The wording around an agent's reply is an editable message template.
 - **Files.** A mail's attachments are copied onto the ticket.

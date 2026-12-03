@@ -32,7 +32,7 @@ async fn kernel_with_studio() -> Arc<Kernel> {
         ferrum_app_helpdesk::packages()
             .expect("app packages")
             .into_iter()
-            .filter(|p| !matches!(p.name(), "helpdesk_erp" | "helpdesk_telecom" | "helpdesk_forms")),
+            .filter(|p| !matches!(p.name(), "helpdesk_erp" | "helpdesk_telecom" | "helpdesk_forms" | "helpdesk_mail")),
     );
     let mut hooks = HookRegistry::default();
     ferrum_domain::register(&mut hooks);

@@ -101,7 +101,7 @@ fn customers_write_to_support() {
 }
 
 async fn scenario() {
-    let e = boot_with("inbound", true, vec![], &["helpdesk_erp"]).await;
+    let e = boot_with("inbound", true, vec![], &["helpdesk_erp", "helpdesk_mail"]).await;
     // ERP's operation finds a sender's customer, on the workspace's company.
     let inr = e.list("Currency", json!({"code": "INR"})).await;
     e.insert("Company", json!({"company_name": "Acme Support Pvt Ltd", "abbr": "AS", "default_currency": inr[0]["id"]})).await;
@@ -623,6 +623,9 @@ async fn scenario() {
     deliver(&e, agent_mail).await;
     assert_eq!(e.list("InboundLog", json!({"message_id": "sam-own@acme.test"})).await[0]["outcome"], json!("Added to Ticket"));
 
+    a_reply_is_one_mail_however_often_the_save_runs(&e, &agent, t_id).await;
+    without_the_mail_connector_a_reply_goes_by_the_platforms_mailer(&e).await;
+
     // ── a replica whose vault is closed: the reply goes all the same, with no secret at all, and the customer's answer
     //    finds the ticket by the mail it answers ──
     // (Last: registering the apps again gives the process that kernel's handles.)
@@ -646,4 +649,55 @@ async fn scenario() {
     answer["in_reply_to"] = json!(answers);
     deliver(&e, answer).await;
     assert_eq!(said(&e.get("Ticket", vaulted).await), had + 2, "the reply and the answer to it, by the mail it answers");
+}
+
+/// The mails Mail holds for a ticket's replies.
+async fn mails_of(e: &Env, ticket: Uuid) -> usize {
+    e.list("Communication", json!({"direction": "Sent", "reference_id": ticket.to_string()})).await.len()
+}
+
+/// A reply is one mail under the key `ticket-mail:{ticket}:{comment}`: the ticket saved again for something else sends
+/// nothing more, and the next reply is a mail of its own (one key per reply, not per ticket).
+async fn a_reply_is_one_mail_however_often_the_save_runs(e: &Env, agent: &Ctx, ticket: Uuid) {
+    let mut conv = e.get("Ticket", ticket).await["conversation"].as_array().unwrap().clone();
+    conv.push(json!({"author_kind": "Agent", "author": "sam@acme.test", "body": "Once only.", "is_internal": false}));
+    e.k.update(agent, "Ticket", ticket, obj(json!({"conversation": conv})), None).await.unwrap();
+    let once = mails_of(e, ticket).await;
+    e.k.update(agent, "Ticket", ticket, obj(json!({"priority": "High"})), None).await.unwrap();
+    assert_eq!(mails_of(e, ticket).await, once, "an edit of an unrelated field sends no second mail");
+    let mut conv = e.get("Ticket", ticket).await["conversation"].as_array().unwrap().clone();
+    conv.push(json!({"author_kind": "Agent", "author": "sam@acme.test", "body": "And a second reply.", "is_internal": false}));
+    e.k.update(agent, "Ticket", ticket, obj(json!({"conversation": conv})), None).await.unwrap();
+    assert_eq!(mails_of(e, ticket).await, once + 1, "the next reply is a mail of its own: the key carries the reply's row");
+    let last = e.get("Ticket", ticket).await["conversation"].as_array().unwrap().last().unwrap().clone();
+    assert!(last["message_id"].is_string() && last["communication"].is_string(), "the mail's id is on its row: {last}");
+}
+
+/// A workspace with Mail but without the connector `helpdesk_mail`: a reply goes by the platform's mailer, and Mail holds
+/// no Communication for it.
+async fn without_the_mail_connector_a_reply_goes_by_the_platforms_mailer(e: &Env) {
+    let tenant = e
+        .k
+        .create_tenant(ferrum_kernel::tenant::NewTenant {
+            slug: "nomail".into(),
+            name: "Mail Without The Connector".into(),
+            admin_email: "admin@nomail.test".into(),
+            admin_password: PASSWORD.into(),
+            admin_name: None,
+            packages: vec!["helpdesk".into(), "comms".into()],
+            settings: None,
+        })
+        .await
+        .expect("a workspace with Mail and without the connector");
+    let session = e.k.login("nomail", "admin@nomail.test", PASSWORD).await.expect("login");
+    let admin = e.k.load_ctx(tenant, session.user, Some(session.token_version), "it".into()).await.expect("ctx");
+    assert!(admin.schema.entity("Communication").is_some() && !admin.schema.packages.iter().any(|p| p == "helpdesk_mail"));
+    let t = uid(&e.k.insert(&admin, "Ticket", obj(json!({"subject": "Plain mail", "contact_email": "pat@cust.test", "contact_name": "Pat"}))).await.unwrap());
+    let conv = json!([{"author_kind": "Agent", "body": "By the platform's mail.", "is_internal": false}]);
+    let saved = e.k.update(&admin, "Ticket", t, obj(json!({"conversation": conv})), None).await.unwrap();
+    assert_eq!(saved["conversation"][0]["emailed"], json!(true));
+    drain(&e.k).await;
+    assert_eq!(sent_to("pat@cust.test").len(), 1, "the platform's mail queue sent it");
+    let q = ferrum_kernel::ListQuery { filters: ferrum_kernel::query::parse_filters(&json!({"reference_id": t.to_string()})).unwrap(), ..Default::default() };
+    assert!(e.k.list(&admin, "Communication", &q).await.unwrap().rows.is_empty(), "no Communication is made");
 }

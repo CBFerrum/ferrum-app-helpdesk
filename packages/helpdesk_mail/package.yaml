@@ -1,0 +1,9 @@
+package: helpdesk_mail
+version: 0.1.0
+label: Helpdesk and Mail
+description: Replies to tickets go out as mail of Mail's own, threaded under the customer's message, and mail to a support address becomes a ticket.
+depends: [helpdesk, comms]
+field_prefix: hdm_
+# Mail's operations Helpdesk calls through the platform's gate (src/outgoing.rs, src/mail.rs), at the versions it was built for.
+uses:
+  - {capability: comms.communication.create, version: ">=0.13.5, <1"}

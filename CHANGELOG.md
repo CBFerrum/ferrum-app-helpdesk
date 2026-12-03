@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+Needs Mail (Comms) with package `comms` 0.13.5 or later where the Mail connector is on.
+
+- **Replies go out through Mail's operation (connector `helpdesk_mail` 0.1.0, app `helpdesk-mail`).** Where the Mail connector is installed, an agent's reply is Mail's own `comms.communication.create`, asked through the platform's gate (declared under `uses`, called with `Kernel::call_tx`) under the key `ticket-mail:{ticket}:{reply}`: a save that runs again sends no second mail, and each reply is a mail of its own. Threading, copies, the Reply-To with the ticket's secret, the account and the files are as before. Without the connector a reply goes by the platform's mail, also where Mail is installed. Helpdesk checks a Message-ID itself (no longer Mail's code).
+
 ## 0.23.2
 
 Needs a platform with S8 (the `studio:` section of a package) and, to see it, Studio installed. Package `helpdesk` 0.13.2. No database change.
