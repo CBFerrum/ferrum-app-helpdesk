@@ -129,6 +129,22 @@ async fn scenario() {
             assert!(seen.contains_key(chart), "{chart} is drawn for {}", who.email);
         }
     }
+    // An agent limited to one team (the role's own row scoping: "Give the user Support Team scopes") counts that team's tickets only.
+    let front = uid(&k.insert(&admin, "SupportTeam", obj(json!({"team_name": "Front line"}))).await.expect("team"));
+    let back = uid(&k.insert(&admin, "SupportTeam", obj(json!({"team_name": "Back office"}))).await.expect("team"));
+    for (subject, team) in [("Six", front), ("Seven", back)] {
+        let v = json!({"subject": subject, "contact_email": "ada@cust.test", "contact_name": "Ada", "team": team.to_string(), "priority": "Low"});
+        k.insert(&admin, "Ticket", obj(v)).await.expect("team ticket");
+    }
+    let fay_id = user(&k, &admin, tenant, "fay@svc.test", &["Support Agent", "Studio User"]).await.user;
+    k.set_user_scopes(&admin, fay_id, "SupportTeam", &[front], None).await.expect("scopes");
+    let fay = k.load_ctx(tenant, fay_id, None, "it".into()).await.expect("ctx");
+    let figure =
+        |seen: &std::collections::BTreeMap<String, Value>, i: &str| seen[i]["value"].as_str().map_or_else(|| seen[i]["value"].to_string(), String::from);
+    let (whole, part) = (board(&k, &manager, id).await, board(&k, &fay, id).await);
+    assert_eq!(figure(&whole, "open"), "5", "the manager counts every open ticket, the two team tickets too");
+    assert_eq!(figure(&part, "open"), "1", "the agent scoped to Front line counts that team's one open ticket only");
+    assert_eq!(figure(&part, "missed"), "0", "and none of the missed target is theirs");
     let e = builder::dashboard_read(&k, &outsider, id, &Map::new(), false).await.expect_err("not shared with a Knowledge Base Editor");
     assert_eq!(e.code(), "not_found", "its existence is not disclosed");
 }
