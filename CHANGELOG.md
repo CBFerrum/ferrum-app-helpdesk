@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+Needs a platform with the public guard (`Kernel::guard_challenge` and `guard_check`) and the kit's `PublicFrame`. Package `helpdesk` 0.13.3 (one message template); no database change.
+
+- **A request form anyone may use without signing in** at `/helpdesk/request/{workspace}`: name, email, subject and what happened. What stands between a stranger and a ticket is the platform's guard: a challenge the page asks for and solves while the person types, spent once, a hidden field only a script fills, and hourly limits per network and per address. A form with something wrong in it is refused before the challenge is spent; a filled hidden field is answered like a success and makes nothing. The ticket comes from the Web Form channel and is tied to no customer (an address typed by a stranger proves nothing about whose it is); its writer is mailed a link (`helpdesk.request_received`, 30 days) to follow it. The page says only that the request was received. Not in this release: a Brand of its own per support brand on the page and in the mails (the page wears the workspace's brand).
+
 ## 0.24.0
 
 Needs Forms 0.9 or later where the Forms connector is on (it offers `forms.form.send_survey` and the `survey_answered` event). A workspace upgrades without doing anything; nothing is lost. Package `helpdesk` unchanged.

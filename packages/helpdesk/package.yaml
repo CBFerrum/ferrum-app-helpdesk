@@ -1,5 +1,5 @@
 package: helpdesk
-version: 0.13.2
+version: 0.13.3
 label: Support
 description: Helpdesk tickets with business-hours SLAs, teams with automatic assignment, a knowledge base, warranty claims and maintenance contracts with planned visits.
 # Customers and items are shared with other apps; the links to ERP's invoices and orders come with
@@ -237,6 +237,17 @@ messages:
         email:
           subject: "How did we do? {{ doc.number }}"
           body: "<p>Hello{% if doc.contact_name %} {{ doc.contact_name }}{% endif %},</p><p>Your request <b>{{ doc.number }}</b> ({{ doc.subject }}) was marked solved. <a href=\"{{ values.url|safe }}\">Tell us how we did</a>: it takes a moment, and the link works once.</p><p>Thank you.</p>"
+  - key: helpdesk.request_received
+    label: Tell a person their request was received
+    entity: Ticket
+    category: operational
+    channels: [email]
+    values: [url]
+    languages:
+      en:
+        email:
+          subject: "We have your request {{ doc.number }}"
+          body: "<p>Hello{% if doc.contact_name %} {{ doc.contact_name }}{% endif %},</p><p>We received your request <b>{{ doc.number }}</b> ({{ doc.subject }}). <a href=\"{{ values.url|safe }}\">Follow it here</a>.</p><p>We will write to you at this address.</p>"
   - key: helpdesk.survey_alert
     label: A low rating, to the lead
     entity: Ticket

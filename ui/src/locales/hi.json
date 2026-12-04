@@ -297,5 +297,13 @@
   "Install Telecom and the Helpdesk and Telecom connector to turn a caller's voicemail into a ticket with its recording.": "किसी कॉलर के वॉइसमेल को उसकी रिकॉर्डिंग वाले टिकट में बदलने के लिए Telecom और Helpdesk-Telecom कनेक्टर इंस्टॉल करें।",
   "Voicemail number": "वॉइसमेल नंबर",
   "A recording left on a call to this number opens a ticket with the recording on it. Give the number a script that greets and records, in Telecom. Empty: no ticket is made from a call.": "इस नंबर पर की गई कॉल में छोड़ी गई रिकॉर्डिंग से उस रिकॉर्डिंग वाला टिकट खुलता है। Telecom में इस नंबर को ऐसी स्क्रिप्ट दें जो अभिवादन करे और रिकॉर्ड करे। खाली: किसी कॉल से टिकट नहीं बनता।",
-  "Calls to your support number, answered by a script, become tickets.": "आपके सपोर्ट नंबर पर आने वाली कॉल, जिन्हें स्क्रिप्ट उठाती है, टिकट बन जाती हैं।"
+  "Calls to your support number, answered by a script, become tickets.": "आपके सपोर्ट नंबर पर आने वाली कॉल, जिन्हें स्क्रिप्ट उठाती है, टिकट बन जाती हैं।",
+  "Enter an email address we can answer.": "ऐसा ईमेल पता दर्ज करें जिस पर हम उत्तर दे सकें।",
+  "Ask for help": "मदद माँगें",
+  "We have your request": "हमें आपका अनुरोध मिल गया है",
+  "We wrote to the address you gave, with a link to follow it. Our answer will come there.": "हमने आपके दिए पते पर अनुरोध का पालन करने के लिंक के साथ लिखा है। हमारा उत्तर वहीं आएगा।",
+  "Your name": "आपका नाम",
+  "Your email": "आपका ईमेल",
+  "Leave this empty": "इसे खाली छोड़ें",
+  "Getting ready": "तैयार हो रहा है"
 }

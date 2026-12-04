@@ -1,6 +1,6 @@
 id: helpdesk
 name: Helpdesk
-version: 0.24.0
+version: 0.25.0
 publisher: cbferrum
 summary: Tickets that customers email to, on the platform's service targets, routed by skill and shift, with macros, ratings by link, a help centre, warranty claims and maintenance visits
 description: README.md
@@ -36,6 +36,9 @@ contributes:
   # takes them.
   shell.portal:
     - {id: tickets, title: Your tickets, description: Ask for help and follow the team's answers, entity: Ticket, open: "t/{id}"}
+  # The request form anyone opens without signing in: /helpdesk/request/{workspace}, behind the platform's public guard.
+  shell.public:
+    - {id: request, path: helpdesk/request, title: Ask for help}
   shell.notification:
     - {id: assigned, label: Tickets assigned to you, default: [inapp, email]}
     - {id: reply, label: Customer replies on your tickets, default: [inapp, email]}

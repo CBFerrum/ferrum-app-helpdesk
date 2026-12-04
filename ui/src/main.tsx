@@ -64,6 +64,8 @@ const portalRoutes = [
 ];
 
 const agentRoutes = [
+  // The request form anyone opens without signing in (/helpdesk/request/{workspace}).
+  { path: "request/:tenant", lazy: () => import("./Request").then((m) => ({ Component: m.RequestPage })), errorElement: <RouteError /> },
   {
     path: "/",
     element: (

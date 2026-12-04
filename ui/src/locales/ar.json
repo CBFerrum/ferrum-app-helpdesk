@@ -297,5 +297,13 @@
   "Install Telecom and the Helpdesk and Telecom connector to turn a caller's voicemail into a ticket with its recording.": "ثبّت Telecom وموصل Helpdesk وTelecom لتحويل رسالة المتصل الصوتية إلى تذكرة مع تسجيلها.",
   "Voicemail number": "رقم البريد الصوتي",
   "A recording left on a call to this number opens a ticket with the recording on it. Give the number a script that greets and records, in Telecom. Empty: no ticket is made from a call.": "التسجيل المتروك في مكالمة إلى هذا الرقم يفتح تذكرة عليها التسجيل. أعطِ الرقم في Telecom نصًا يرحّب ويسجّل. فارغ: لا تُنشأ تذكرة من أي مكالمة.",
-  "Calls to your support number, answered by a script, become tickets.": "المكالمات إلى رقم الدعم لديك، التي يجيب عنها نص، تصبح تذاكر."
+  "Calls to your support number, answered by a script, become tickets.": "المكالمات إلى رقم الدعم لديك، التي يجيب عنها نص، تصبح تذاكر.",
+  "Enter an email address we can answer.": "أدخل عنوان بريد إلكتروني يمكننا الرد عليه.",
+  "Ask for help": "اطلب المساعدة",
+  "We have your request": "وصلنا طلبك",
+  "We wrote to the address you gave, with a link to follow it. Our answer will come there.": "راسلنا العنوان الذي أعطيتنا إياه برابط لمتابعة الطلب. سيصلك ردنا هناك.",
+  "Your name": "اسمك",
+  "Your email": "بريدك الإلكتروني",
+  "Leave this empty": "اترك هذا الحقل فارغًا",
+  "Getting ready": "جارٍ التحضير"
 }

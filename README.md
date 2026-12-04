@@ -499,7 +499,7 @@ Compared with Zendesk, Freshdesk, Intercom, Salesforce Service Cloud and Zammad 
 | Open source | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
 | No per-agent subscription | ✅ | ❌ | ❌ | ❌ | ❌ | 🟡⁷ |
 
-¹ Signed-in customers raise tickets, reply, follow and rate them, and read articles. There is no sign-in-free web form yet.
+¹ Signed-in customers raise tickets, reply, follow and rate them, and read articles. Anyone may also ask for help on a request form without signing in (behind the platform's guard); its ticket is tied to no customer and its writer follows it by a mailed link. A brand of its own per support brand is not built.
 ² A trigger is the platform's automation on the ticket: its condition reads `doc.last_customer_message` (the customer's latest words) and it can apply a macro through the gate.
 ³ Escalation fires on At Risk, Breached or any condition on the ticket, and can assign, move a team, raise priority or notify an address; its updated event says what changed, so an automation can do the rest.
 ⁴ A second agent saving over the first is told and loses nothing, but nobody sees who is viewing.

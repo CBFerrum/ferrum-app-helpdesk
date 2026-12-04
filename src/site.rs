@@ -14,15 +14,26 @@ use uuid::Uuid;
 
 const MAX_BODY: usize = 64 * 1024;
 /// The longest message or description a customer may send.
-const MAX_TEXT: usize = 20_000;
+pub(crate) const MAX_TEXT: usize = 20_000;
 
 pub struct HelpdeskSite;
 
 #[async_trait]
 impl Site for HelpdeskSite {
     async fn handle(&self, k: &Kernel, req: SiteRequest) -> Result<SiteResponse> {
-        let user = req.user.as_ref().ok_or_else(|| Error::Unauthorized("sign in first".into()))?;
         let segs: Vec<&str> = req.path.split('/').filter(|p| !p.is_empty()).collect();
+        // Anyone, signed in or not, may ask for help (the request form, request.rs): guarded there, not here.
+        let public = match (req.method.as_str(), segs.as_slice()) {
+            ("GET", ["request", "challenge"]) => Some((200, crate::request::challenge(k, req.tenant).await?)),
+            ("POST", ["requests"]) => Some((202, crate::request::submit(k, &req).await?)),
+            _ => None,
+        };
+        if let Some((status, out)) = public {
+            let mut r = SiteResponse::json(status, &out);
+            r.headers.push(("cache-control".into(), "no-store".into()));
+            return Ok(r);
+        }
+        let user = req.user.as_ref().ok_or_else(|| Error::Unauthorized("sign in first".into()))?;
         let (status, out) = match (req.method.as_str(), segs.as_slice()) {
             ("GET", ["work"]) => (200, work(k, user).await?),
             ("GET", ["portal", "tickets"]) => (200, mine(k, user, query(&req, "cursor")).await?),
@@ -56,7 +67,7 @@ fn query<'a>(req: &'a SiteRequest, name: &str) -> Option<&'a str> {
     req.query.get(name).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty())
 }
 
-fn body(req: &SiteRequest) -> Result<Map<String, Value>> {
+pub(crate) fn body(req: &SiteRequest) -> Result<Map<String, Value>> {
     if req.body.iter().all(u8::is_ascii_whitespace) {
         return Ok(Map::new());
     }
@@ -75,7 +86,7 @@ fn ticket_id(raw: &str) -> Result<Uuid> {
 }
 
 /// A required piece of text, trimmed, at most `max` characters.
-fn text(body: &Map<String, Value>, key: &str, max: usize) -> Result<String> {
+pub(crate) fn text(body: &Map<String, Value>, key: &str, max: usize) -> Result<String> {
     let v = body.get(key).and_then(Value::as_str).map(str::trim).unwrap_or_default();
     if v.is_empty() {
         return Err(Error::field(key, "is required"));
