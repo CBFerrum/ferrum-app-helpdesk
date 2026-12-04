@@ -73,7 +73,8 @@ pub async fn kernel_with(db: Db, mail: bool, connectors: &[&str], extra: Vec<fer
         packages.extend(ferrum_app_telecom::packages().expect("Telecom's packages"));
     }
     if forms {
-        packages.extend(ferrum_app_forms::packages().expect("Forms' packages"));
+        // Forms' own package only: its connectors need the apps (Sign, Payments) this suite does not run.
+        packages.extend(ferrum_app_forms::packages().expect("Forms' packages").into_iter().filter(|p| p.name() == "forms"));
     }
     packages.extend(extra);
     if mail {
@@ -90,7 +91,7 @@ pub async fn kernel_with(db: Db, mail: bool, connectors: &[&str], extra: Vec<fer
     hooks.own("helpdesk", &ferrum_app_helpdesk::packages().unwrap().iter().map(|p| p.name().to_string()).filter(|n| connector(n)).collect::<Vec<_>>());
     if forms {
         hooks.app("forms", &[], ferrum_app_forms::register);
-        hooks.own("forms", &ferrum_app_forms::packages().unwrap().iter().map(|p| p.name().to_string()).collect::<Vec<_>>());
+        hooks.own("forms", &["forms".to_string()]);
     }
     if telecom {
         hooks.app("telecom", &[], ferrum_app_telecom::register);
