@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+Needs Forms 0.9 or later where the Forms connector is on (it offers `forms.form.send_survey` and the `survey_answered` event). A workspace upgrades without doing anything; nothing is lost. Package `helpdesk` unchanged.
+
+- **A solved ticket's customer is asked for an NPS or CES score (connector `helpdesk_forms` 0.1.0, app `helpdesk-forms`).** With Forms installed and a published survey named in Support Settings (Survey Form), a ticket that becomes Resolved asks its contact for a score through that survey, once for each time it was solved (a ticket reopened and solved again is asked again; saving it again asks nobody). Forms sends the invitation and keeps its own cooldown. When the customer answers, Forms' `survey_answered` event puts the score on the ticket (NPS 0 to 10, CES 1 to 7), the latest revision of the answer only; a score of another metric changes nothing. A survey Forms refuses (not published, Forms older, the right not granted) never stops a ticket being solved: the reason is logged. Helpdesk's own 1 to 5 rating is separate and unchanged.
+
 ## 0.23.2
 
 Needs a platform with S8 (the `studio:` section of a package) and, to see it, Studio installed. Package `helpdesk` 0.13.2. No database change.
